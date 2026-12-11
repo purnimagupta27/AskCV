@@ -27,8 +27,5 @@ export function createAuth(clientOrigin: string, serverOrigin: string) {
                 clientSecret: requiredEnv("GOOGLE_CLIENT_SECRET"),
             },
         },
-        emailAndPassword: {
-            enabled: true,
-        }
     });
 }
