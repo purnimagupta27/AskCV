@@ -1,9 +1,9 @@
 import type { RequestHandler } from "express";
 import { fromNodeHeaders } from "better-auth/node";
-import type { createAuth } from "../config/auth.js";
+import type { Auth } from "../types/auth.js";
 
 export function requireAuth(
-  auth: ReturnType<typeof createAuth>
+  auth: Auth
 ): RequestHandler {
   return async (req, res, next) => {
     try {

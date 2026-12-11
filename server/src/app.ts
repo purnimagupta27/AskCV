@@ -1,8 +1,9 @@
 import { toNodeHandler } from "better-auth/node";
 import express, { type Express } from "express";
-import type { createAuth } from "./config/auth.js";
+import { createUserRouter } from "./routes/user.routes.js";
+import type { Auth } from "./types/auth.js";
 
-export function createApp(auth: ReturnType<typeof createAuth>, clientOrigin: string): Express {
+export function createApp(auth: Auth, clientOrigin: string): Express {
   const app = express();
 
   // Allow browser requests from the frontend's origin, including preflight requests.
@@ -25,6 +26,7 @@ export function createApp(auth: ReturnType<typeof createAuth>, clientOrigin: str
   // Better Auth must receive the request before Express parses its body.
   app.all("/api/auth/*splat", toNodeHandler(auth));
   app.use(express.json());
+  app.use("/api", createUserRouter(auth));
 
   return app;
 }
