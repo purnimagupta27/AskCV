@@ -2,12 +2,14 @@ import "dotenv/config";
 import { createApp } from "./app.js";
 import { createAuth } from "./config/auth.js";
 import connectDB from "./config/db.js";
+import { invokeGeminiAi } from "./services/ai.service.js"
 
 const PORT = Number(process.env.PORT ?? 3000);
 const clientOrigin = new URL(process.env.CLIENT_ORIGIN ?? "http://localhost:5173").origin;
 const serverOrigin = new URL(process.env.BETTER_AUTH_URL ?? `http://localhost:${PORT}`).origin;
 
 await connectDB();
+await invokeGeminiAi();
 const auth = createAuth(clientOrigin, serverOrigin);
 const app = createApp(auth, clientOrigin);
 
