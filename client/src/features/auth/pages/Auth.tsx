@@ -2,16 +2,14 @@ import { useState } from "react";
 import { useSearchParams } from "react-router";
 import { Button } from "@base-ui/react/button";
 import { authClient } from "../../../lib/auth-client";
+import { useAppSelector } from "../../../utils/auth-store";
 import { AuthLayout } from "../components/AuthLayout";
 import { GoogleSignInButton } from "../components/GoogleSignInButton";
 
 export default function Auth() {
-  const {
-    data: session,
-    isPending,
-    error: sessionError,
-    refetch,
-  } = authClient.useSession();
+  const { user, status } = useAppSelector((state) => state.auth);
+  const sessionError = status === "error";
+  const { refetch } = authClient.useSession();
   const [searchParams, setSearchParams] = useSearchParams();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -71,15 +69,15 @@ export default function Auth() {
       <div className="welcome-mark" aria-hidden="true">
         ✳
       </div>
-      {isPending ? (
+      {status === "loading" ? (
         <div className="session-loading" role="status">
           <span className="spinner" /> Checking your session…
         </div>
-      ) : session ? (
+      ) : user ? (
         <>
           <p className="eyebrow signin-eyebrow">YOU’RE IN</p>
           <h2>
-            Welcome, {session.user.name.split(" ")[0] || "friend"}
+            Welcome, {user.name.split(" ")[0] || "friend"}
             <span className="heading-dot">.</span>
           </h2>
           <p className="signin-description">
@@ -89,11 +87,11 @@ export default function Auth() {
           </p>
           <div className="account-card">
             <span className="account-avatar" aria-hidden="true">
-              {session.user.name.charAt(0).toUpperCase() || "A"}
+              {user.name.charAt(0).toUpperCase() || "A"}
             </span>
             <div>
-              <strong>{session.user.name}</strong>
-              <span>{session.user.email}</span>
+              <strong>{user.name}</strong>
+              <span>{user.email}</span>
             </div>
             <span className="account-check" aria-label="Signed in">
               ✓
