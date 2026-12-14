@@ -13,8 +13,10 @@ await connectDB();
 const auth = createAuth(clientOrigin, serverOrigin);
 const app = createApp(auth, clientOrigin);
 
-await generateInterviewReport({ resume, selfDescription, jobDescription });
 
 app.listen(PORT, () => {
   console.log(`Server is running on port ${PORT}`);
 });
+
+await generateInterviewReport({ resume, selfDescription, jobDescription });
+

@@ -1,9 +1,7 @@
-import { GoogleGenAI } from "@google/genai";
 import { z } from "zod";
+import Groq from "groq-sdk";
 
-const ai = new GoogleGenAI({
-  apiKey: process.env.GOOGLE_GENAI_API_KEY || "",
-});
+const ai = new Groq({ apiKey: process.env.GROQ_API_KEY });
 
 const interviewReportSchema = z.object({
   matchScore: z
@@ -92,21 +90,30 @@ You are an AI assistant that generates a comprehensive interview report based on
 4. Skill Gaps: A list of skill gaps that the candidate has, along with their severity (low, medium, high).  
 5. Preparation Plan: A list of preparation steps for the interview, including the day, focus, and tasks to be completed.`;
 
-  const response = await ai.models.generateContent({
-    model: "gemini-4-hydrogen",
-    contents: prompt,
-    config: {
-      responseMimeType: "application/json",
-      responseJsonSchema: z.toJSONSchema(interviewReportSchema),
+  const response = await ai.chat.completions.create({
+    model: "openai/gpt-oss-20b",
+    messages: [
+      { role: "system", content: prompt },
+      {
+        role: "user",
+        content: JSON.stringify({ resume, selfDescription, jobDescription }),
+      },
+    ],
+    response_format: {
+      type: "json_schema",
+      json_schema: {
+        name: "interview_report",
+        strict: true,
+        schema: z.toJSONSchema(interviewReportSchema),
+      },
     },
   });
 
-  const text = response.text;
+  const text = response.choices[0]?.message?.content;
 
   if (!text?.trim()) {
-    throw new Error("Gemini returned no text for the interview report.");
+    throw new Error("Groq returned no text for the interview report.");
   }
 
-  console.log("Interview Report Response:", JSON.parse(text));
+  console.log("Interview Report Response:", interviewReportSchema.parse(JSON.parse(text)));
 }
-
