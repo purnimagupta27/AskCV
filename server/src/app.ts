@@ -28,7 +28,7 @@ export function createApp(auth: Auth, clientOrigin: string): Express {
   app.all("/api/auth/*splat", toNodeHandler(auth));
   app.use(express.json());
   app.use("/api", createUserRouter(auth));
-  app.use("/api", createInterviewRouter(auth));
+  app.use("/api/interview", createInterviewRouter(auth));
 
   return app;
 }
