@@ -1,4 +1,5 @@
-import { useState, type FormEvent } from "react";
+import { Menu } from "@base-ui/react/menu";
+import { useRef, useState, type FormEvent } from "react";
 import { Link, Navigate, Outlet, useLocation, useNavigate } from "react-router";
 import { API_URL, authClient } from "../../lib/auth-client";
 import { useAppSelector } from "../../utils/auth-store";
@@ -41,30 +42,47 @@ export function InterviewLayout() {
 export function InterviewInput() {
   const navigate = useNavigate();
   const { user } = useAppSelector((state) => state.auth);
-  const [filename, setFilename] = useState("");
+  const picker = useRef<HTMLInputElement>(null);
+  const editor = useRef<HTMLTextAreaElement>(null);
+  const [resume, setResume] = useState<File>();
+  const [job, setJob] = useState("");
+  const [about, setAbout] = useState("");
+  const [editingJob, setEditingJob] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+
+  function editDescription(isJob: boolean) {
+    setEditingJob(isJob);
+    setError("");
+    requestAnimationFrame(() => editor.current?.focus());
+  }
+
+  function chooseResume(file?: File) {
+    if (!file) return;
+    if (!file.size || !/\.pdf$/i.test(file.name) || file.size > 5 * 1024 * 1024) {
+      setError("Choose a non-empty PDF up to 5 MB.");
+      return;
+    }
+    setResume(file);
+    setError("");
+  }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy) return;
-    const data = new FormData(event.currentTarget);
-    const file = data.get("resume");
-    const job = String(data.get("jobDescription") ?? "").trim();
-    if (!(file instanceof File) || !file.size || !/\.pdf$/i.test(file.name)) {
-      setError("Choose a PDF resume.");
+    if (!resume) {
+      setError("Use + to add your resume as a PDF.");
       return;
     }
-    if (file.size > 5 * 1024 * 1024) {
-      setError("Choose a PDF that is 5 MB or smaller.");
+    if (!job.trim()) {
+      editDescription(true);
+      setError("Add the job description before generating your report.");
       return;
     }
-    if (!job) {
-      setError("Enter a job description.");
-      return;
-    }
-    data.set("jobDescription", job);
-    data.set("selfDescription", String(data.get("selfDescription") ?? "").trim());
+    const data = new FormData();
+    data.set("resume", resume);
+    data.set("jobDescription", job.trim());
+    data.set("selfDescription", about.trim());
     setError("");
     setBusy(true);
     try {
@@ -91,23 +109,71 @@ export function InterviewInput() {
     <main className="cv-shell cv-input">
       <section className="cv-intro">
         <h1>Prepare for your <em>next interview.</em></h1>
-        <p>Get a match score, practice questions, and a study plan tailored to your resume and the role.</p>
+        <p>Add your resume and job description. You can also include a self-description.</p>
       </section>
-      <form className="cv-card cv-form" onSubmit={submit} aria-busy={busy}>
-        <h2>Interview details</h2>
-        <fieldset disabled={busy}>
-          <label htmlFor="resume">Resume <small>Required</small></label>
-          <div className="cv-upload">
-            <input id="resume" name="resume" type="file" accept=".pdf,application/pdf" required aria-describedby="resume-hint" onChange={(event) => setFilename(event.target.files?.[0]?.name ?? "")} />
-            <span id="resume-hint">{filename ? `Selected: ${filename}` : "PDF up to 5 MB"}</span>
+      <form onSubmit={submit} aria-busy={busy}>
+        <div className="cv-composer">
+          <input hidden ref={picker} type="file" accept=".pdf,application/pdf"
+            onChange={(event) => {
+              chooseResume(event.target.files?.[0]);
+              event.target.value = "";
+            }}
+          />
+          <div className="cv-attachments">
+            {resume && (
+              <div className="cv-file">
+                <button type="button" disabled={busy} title="Replace resume" onClick={() => picker.current?.click()}>
+                  {resume.name}
+                </button>
+                <button type="button" disabled={busy} aria-label="Remove resume" onClick={() => setResume(undefined)}>×</button>
+              </div>
+            )}
+            {(about || !editingJob) && (
+              <>
+                <button type="button" disabled={busy} aria-pressed={editingJob} onClick={() => editDescription(true)}>
+                  Job description {job.trim() && "✓"}
+                </button>
+                <button type="button" disabled={busy} aria-pressed={!editingJob} onClick={() => editDescription(false)}>
+                  Self-description {about.trim() && "✓"}
+                </button>
+              </>
+            )}
           </div>
-          <label htmlFor="jobDescription">Job description <small>Required</small></label>
-          <textarea id="jobDescription" name="jobDescription" rows={5} required placeholder="Paste the role, responsibilities, and requirements." />
-          <label htmlFor="selfDescription">About you <small>Optional</small></label>
-          <textarea id="selfDescription" name="selfDescription" rows={3} placeholder="Add experience or projects you want to highlight." />
-        </fieldset>
+          <div className="cv-message">
+            <Menu.Root>
+              <Menu.Trigger type="button" className="cv-add" disabled={busy} aria-label="Add interview details">+</Menu.Trigger>
+              <Menu.Portal>
+                <Menu.Positioner align="start" sideOffset={10}>
+                  <Menu.Popup className="cv-menu" finalFocus={false}>
+                    <Menu.Item onClick={() => picker.current?.click()}>
+                      Resume <small>PDF · up to 5 MB</small>
+                    </Menu.Item>
+                    <Menu.Item onClick={() => editDescription(false)}>Self-description <small>Optional</small></Menu.Item>
+                    <Menu.Item onClick={() => editDescription(true)}>Job description</Menu.Item>
+                  </Menu.Popup>
+                </Menu.Positioner>
+              </Menu.Portal>
+            </Menu.Root>
+            <textarea
+              key={String(editingJob)}
+              ref={editor}
+              disabled={busy}
+              rows={1}
+              aria-label={editingJob ? "Job description" : "Self-description"}
+              placeholder={editingJob ? "Paste the job description…" : "Tell us about yourself…"}
+              value={editingJob ? job : about}
+              onChange={(event) => {
+                if (editingJob) setJob(event.target.value);
+                else setAbout(event.target.value);
+                setError("");
+              }}
+            />
+            <button type="submit" className="cv-send" disabled={busy} aria-label="Generate interview report" title="Generate interview report">
+              {busy ? <span className="spinner" /> : "↑"}
+            </button>
+          </div>
+        </div>
         {error && <p className="auth-error" role="alert">{error}</p>}
-        <button className="cv-button" type="submit" disabled={busy}>{busy ? "Generating report…" : "Generate interview report"}</button>
         {busy && <p className="cv-muted" role="status">AskCV is reviewing your resume and preparing your report.</p>}
       </form>
     </main>
