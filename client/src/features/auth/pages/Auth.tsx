@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useSearchParams } from "react-router";
+import { Link, useSearchParams } from "react-router";
 import { Button } from "@base-ui/react/button";
 import { authClient } from "../../../lib/auth-client";
 import { useAppSelector } from "../../../utils/auth-store";
@@ -31,7 +31,7 @@ export default function Auth() {
     try {
       const { data, error: signInError } = await authClient.signIn.social({
         provider: "google",
-        callbackURL: `${window.location.origin}/auth`,
+        callbackURL: `${window.location.origin}/interview`,
         errorCallbackURL: `${window.location.origin}/auth`,
         disableRedirect: true,
       });
@@ -97,6 +97,9 @@ export default function Auth() {
               ✓
             </span>
           </div>
+          <Link className="signout-button" style={{ marginBottom: 10 }} to="/interview">
+            Start interview prep
+          </Link>
           <Button
             className="signout-button"
             onClick={signOut}
