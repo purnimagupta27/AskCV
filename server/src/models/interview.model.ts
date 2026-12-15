@@ -88,6 +88,11 @@ const interviewReportSchema = new mongoose.Schema({
     },
     preparationPlans: {
         type: [preparationPlanSchema],
+    },
+    userId: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'User',
+        required: [true, 'User ID is required']
     }
 });
 

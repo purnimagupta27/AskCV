@@ -115,5 +115,6 @@ You are an AI assistant that generates a comprehensive interview report based on
     throw new Error("Groq returned no text for the interview report.");
   }
 
-  console.log("Interview Report Response:", interviewReportSchema.parse(JSON.parse(text)));
+  const report = interviewReportSchema.parse(JSON.parse(text));
+  return report;
 }

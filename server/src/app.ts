@@ -1,6 +1,7 @@
 import { toNodeHandler } from "better-auth/node";
 import express, { type Express } from "express";
 import { createUserRouter } from "./routes/user.routes.js";
+import { createInterviewRouter } from "./routes/interview.routes.js";
 import type { Auth } from "./types/auth.js";
 
 export function createApp(auth: Auth, clientOrigin: string): Express {
@@ -27,6 +28,7 @@ export function createApp(auth: Auth, clientOrigin: string): Express {
   app.all("/api/auth/*splat", toNodeHandler(auth));
   app.use(express.json());
   app.use("/api", createUserRouter(auth));
+  app.use("/api", createInterviewRouter(auth));
 
   return app;
 }
