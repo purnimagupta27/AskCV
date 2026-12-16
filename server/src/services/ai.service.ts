@@ -1,3 +1,4 @@
+import { interviewReportPrompt } from "../prompts/interview.prompt.js";
 import { z } from "zod";
 import Groq from "groq-sdk";
 
@@ -82,18 +83,10 @@ export async function generateInterviewReport({
   selfDescription: string;
   jobDescription: string;
 }) {
-  const prompt = `
-You are an AI assistant that generates a comprehensive interview report based on the candidate's resume, self-description, and job description. The report should include the following sections:  
-1. Match Score: A numerical score indicating how well the candidate's resume matches the job description.  
-2. Technical Questions: A list of technical questions that can be asked during the interview, along with their intentions and answers.  
-3. Behavioral Questions: A list of behavioral questions that can be asked during the interview, along with their intentions and answers.  
-4. Skill Gaps: A list of skill gaps that the candidate has, along with their severity (low, medium, high).  
-5. Preparation Plan: A list of preparation steps for the interview, including the day, focus, and tasks to be completed.`;
-
   const response = await ai.chat.completions.create({
     model: "openai/gpt-oss-20b",
     messages: [
-      { role: "system", content: prompt },
+      { role: "system", content: interviewReportPrompt },
       {
         role: "user",
         content: JSON.stringify({ resume, selfDescription, jobDescription }),
