@@ -13,7 +13,10 @@ export function createInterviewRouter(auth: Auth): Router {
       const message = error.code === "LIMIT_FILE_SIZE"
         ? "Resume PDF must be 5 MB or smaller."
         : "Could not upload the resume PDF.";
-      res.status(422).json({ message: "Check your inputs.", errors: { resume: message } });
+      res.status(422).json({
+        message: "We couldn't process your request. Please correct the following and try again.",
+        errors: { resume: message },
+      });
       return;
     }
     next(error);

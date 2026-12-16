@@ -27,13 +27,26 @@ test("POST /api/interview/generate rejects bad inputs before report generation",
     await t.test("missing resume", async () => {
       const result = await submit(url, {});
       assert.equal(result.status, 422);
+      assert.match(result.body.message, /couldn't process your request/i);
       assert.match(result.body.errors.resume, /resume/i);
+    });
+    await t.test("reports both missing required inputs together", async () => {
+      const result = await submit(url, { jobDescription: "  " });
+      assert.equal(result.status, 422);
+      assert.match(result.body.errors.resume, /resume/i);
+      assert.match(result.body.errors.jobDescription, /job description/i);
     });
     await t.test("missing job description", async () => {
       const file = new File(["%PDF-1.4\n"], "resume.pdf", { type: "application/pdf" });
       const result = await submit(url, { file, jobDescription: "   " });
       assert.equal(result.status, 422);
       assert.match(result.body.errors.jobDescription, /job description/i);
+    });
+    await t.test("one-word filler in job description gets a concrete correction", async () => {
+      const file = new File(["%PDF-1.4\n"], "resume.pdf", { type: "application/pdf" });
+      const result = await submit(url, { file, jobDescription: "heheee" });
+      assert.equal(result.status, 422);
+      assert.match(result.body.errors.jobDescription, /role|responsibilities/i);
     });
     await t.test("empty resume", async () => {
       const result = await submit(url, { file: new File([], "resume.pdf", { type: "application/pdf" }) });

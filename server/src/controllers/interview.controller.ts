@@ -6,6 +6,14 @@ import { InterviewReport } from "../models/interview.model.js";
 import type { AuthLocals } from "../types/auth.js";
 
 type Report = Awaited<ReturnType<typeof generateInterviewReport>>;
+type InputErrors = { resume?: string; jobDescription?: string; selfDescription?: string };
+
+function rejectInput(res: Response<unknown, AuthLocals>, errors: InputErrors) {
+    res.status(422).json({
+        message: "We couldn't process your request. Please correct the following and try again.",
+        errors,
+    });
+}
 
 export function createGenerateInterviewController(services: {
     validate: (input: { resumeText: string; jobDescription: string; selfDescription: string }) =>
@@ -18,19 +26,22 @@ export function createGenerateInterviewController(services: {
     const jobDescription = typeof req.body?.jobDescription === "string" ? req.body.jobDescription.trim() : "";
     const selfDescription = typeof req.body?.selfDescription === "string" ? req.body.selfDescription.trim() : "";
 
-    if (!resumeFile) {
-        res.status(422).json({ message: "Check your inputs.", errors: { resume: "Resume PDF is required." } });
+    if (!resumeFile || !jobDescription) {
+        const missing: InputErrors = {};
+        if (!resumeFile) missing.resume = "Upload your resume as a PDF.";
+        if (!jobDescription) missing.jobDescription = "Add the job description for the role you're preparing for.";
+        rejectInput(res, missing);
         return;
     }
 
-    if (!jobDescription) {
-        res.status(422).json({ message: "Check your inputs.", errors: { jobDescription: "Job description is required." } });
+    if (jobDescription.split(/\s+/).length < 2) {
+        rejectInput(res, { jobDescription: "Describe the role you're preparing for, including its responsibilities or required skills." });
         return;
     }
 
     if (!resumeFile.size || !resumeFile.originalname.toLowerCase().endsWith(".pdf") ||
         !resumeFile.buffer.subarray(0, 1024).toString("latin1").includes("%PDF-")) {
-        res.status(422).json({ message: "Check your inputs.", errors: { resume: "Choose a valid PDF resume." } });
+        rejectInput(res, { resume: "This file isn't a valid PDF. Upload a resume PDF." });
         return;
     }
 
@@ -41,27 +52,32 @@ export function createGenerateInterviewController(services: {
         const result = await parser.getText();
         resumeText = result.pages.map((page) => page.text).join("\n").trim();
     } catch {
-        res.status(422).json({ message: "Check your inputs.", errors: { resume: "Could not read the resume PDF." } });
+        rejectInput(res, { resume: "We couldn't read this PDF. Try exporting your resume as a new PDF." });
         return;
     } finally {
         await parser?.destroy();
     }
 
     if (!resumeText) {
-        res.status(422).json({ message: "Check your inputs.", errors: { resume: "No extractable text found in the resume PDF. Use a text-based PDF." } });
+        rejectInput(res, { resume: "This PDF has no extractable text. Upload a text-based resume PDF." });
         return;
     }
 
     let validation: Awaited<ReturnType<typeof services.validate>>;
     try {
         validation = await services.validate({ resumeText, selfDescription, jobDescription });
-    } catch {
+    } catch (error) {
+        const failure = error as { status?: number; error?: { error?: { code?: string } } };
+        console.error("Interview input validation failed", {
+            status: failure.status,
+            code: failure.error?.error?.code,
+        });
         res.status(502).json({ message: "We couldn't check your inputs. Please try again." });
         return;
     }
 
     if (!validation.valid) {
-        res.status(422).json({ message: "Check your inputs.", errors: validation.errors });
+        rejectInput(res, validation.errors);
         return;
     }
 

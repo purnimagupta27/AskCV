@@ -70,13 +70,13 @@ export function InterviewInput() {
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy) return;
-    if (!resume) {
-      setError("Use + to add your resume as a PDF.");
-      return;
-    }
-    if (!job.trim()) {
-      editDescription(true);
-      setError("Add the job description before generating your report.");
+    if (!resume || !job.trim()) {
+      const missing = [
+        !resume && "Resume: Upload your resume as a PDF using +.",
+        !job.trim() && "Job description: Add the role you're preparing for.",
+      ].filter(Boolean);
+      if (!job.trim()) editDescription(true);
+      setError(`We couldn't process your request. Please add:\n${missing.join("\n")}`);
       return;
     }
     const data = new FormData();
@@ -97,7 +97,9 @@ export function InterviewInput() {
         const details = fieldErrors && Object.entries(fieldErrors)
           .filter((entry): entry is [string, string] => typeof entry[1] === "string")
           .map(([field, message]) => `${field === "jobDescription" ? "Job description" : field === "selfDescription" ? "Self-description" : "Resume"}: ${message}`);
-        setError(details?.length ? details.join(" ") : body?.message || "We couldn't generate your report. Please try again.");
+        setError(details?.length
+          ? `${body?.message || "We couldn't process your request."}\n${details.join("\n")}`
+          : body?.message || "We couldn't generate your report. Please try again.");
         return;
       }
       const report: Report = await response.json();

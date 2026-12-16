@@ -66,3 +66,25 @@ test("rejects malformed AI validation data rather than treating it as user error
   await assert.rejects(validateInterviewInput(input, async () => ({ choices: [{ message: { content: "oops" } }] })));
   await assert.rejects(validateInterviewInput(input, async () => { throw new Error("timeout"); }), /timeout/);
 });
+
+test("retries a transient Groq JSON validation failure once", async () => {
+  let attempts = 0;
+  const result = await validateInterviewInput(input, async () => {
+    attempts += 1;
+    if (attempts === 1) {
+      throw { status: 400, error: { error: { code: "json_validate_failed" } } };
+    }
+    return { choices: [{ message: { content: JSON.stringify(validFields) } }] };
+  });
+  assert.equal(attempts, 2);
+  assert.deepEqual(result, { valid: true, errors: {} });
+});
+
+test("does not retry authentication or configuration errors", async () => {
+  let attempts = 0;
+  await assert.rejects(validateInterviewInput(input, async () => {
+    attempts += 1;
+    throw { status: 401, error: { error: { code: "invalid_api_key" } } };
+  }));
+  assert.equal(attempts, 1);
+});

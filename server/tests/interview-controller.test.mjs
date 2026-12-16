@@ -50,6 +50,7 @@ test("invalid AI assessment returns field errors without generating or saving", 
   const res = response();
   await controller(request(), res);
   assert.equal(res.statusCode, 422);
+  assert.match(res.body.message, /couldn't process your request/i);
   assert.deepEqual(res.body.errors, { jobDescription: "Describe a real role." });
   assert.deepEqual(called, []);
 });
