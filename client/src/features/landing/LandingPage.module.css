@@ -84,7 +84,6 @@
 .page .primary:hover { background: #353535; }
 .page .outline:hover { background: #f3f3f3; }
 .primary svg { transition: transform .2s; }
-.primary:hover svg { transform: translateX(3px); }
 .page .hero { text-align: center; padding: clamp(48px, 5vw, 76px) 0; }
 .hero h1 {
   font-family: 'AskCV Cursor Gothic', 'DM Sans', Arial, sans-serif;
@@ -117,7 +116,6 @@
   padding: 28px clamp(18px, 1.75vw, 25px) 21px;
   transition: transform .22s;
 }
-.cards a:hover { transform: translateY(-4px); }
 .cards small { text-transform: uppercase; font-size: 11px; letter-spacing: .1em; font-weight: 600; opacity: .8; }
 .page h3 { font-size: clamp(20px, 1.65vw, 24px); letter-spacing: -.045em; line-height: 1.16; margin: 12px 0; }
 .cards p, .how p { line-height: 1.5; font-size: 14px; margin-bottom: 22px; }
@@ -154,10 +152,44 @@
 .page footer nav span { color: #666; font-weight: 400; }
 @media (prefers-reduced-motion: no-preference) {
   :global(html):has(.page) { scroll-behavior: smooth; }
-  .hero { animation: enter .45s ease-out both; }
+  .hero > *, .cards a[data-revealed], .how li[data-revealed], .closing[data-revealed] {
+    animation: enter .52s cubic-bezier(.2,.75,.25,1) backwards;
+  }
+  .hero p { animation-delay: 90ms; }
+  .hero .actions { animation-delay: 170ms; }
+  @media (min-width: 681px) {
+    .cards a:nth-child(2), .how li:nth-child(2) { animation-delay: 65ms; }
+    .cards a:nth-child(3), .how li:nth-child(3) { animation-delay: 130ms; }
+    .cards a:nth-child(4) { animation-delay: 195ms; }
+  }
+  .sample meter[data-revealed] { animation: score .85s cubic-bezier(.22,.7,.2,1); }
+  .sample article h3, .sample article p, .practiceCard h3, .practiceCard p:not([hidden]) {
+    animation: enter .26s ease-out;
+  }
+  .controls button, .options button { transition: background-color .18s, color .18s, border-color .18s; }
+  .controls svg, .cards svg, .faq summary::after { transition: transform .22s; }
+  .faq details[open] summary::after { transform: rotate(180deg); }
+  @supports selector(details::details-content) and (interpolate-size: allow-keywords) {
+    .faq details::details-content {
+      interpolate-size: allow-keywords;
+      overflow: clip;
+      block-size: 0;
+      opacity: 0;
+      transition: block-size .24s ease, opacity .2s, content-visibility .24s allow-discrete;
+    }
+    .faq details[open]::details-content { block-size: auto; opacity: 1; }
+  }
+  @media (hover: hover) {
+    .cards a:hover { transform: translateY(-4px); }
+    .primary:hover svg, .controls button:hover svg, .cards a:hover svg { transform: translateX(3px); }
+  }
 }
 @keyframes enter {
-  from { opacity: 0; transform: translateY(8px); }
+  from { opacity: 0; translate: 0 14px; }
+}
+@keyframes score {
+  from { clip-path: inset(0 100% 0 0); }
+  to { clip-path: inset(0); }
 }
 @media (min-width: 1041px) and (max-width: 1180px) {
   .cards { gap: 12px; }
@@ -210,4 +242,69 @@
 }
 @media (max-width: 480px) {
   .options { display: grid; grid-template-columns: 1fr 1fr; }
+}
+
+.split {
+  display: grid;
+  grid-template-columns: 2fr 3fr;
+  gap: 8%;
+  align-items: start;
+}
+.split p { margin-top: 18px; line-height: 1.6; color: #505050; }
+.split > div:first-child p { max-width: 36ch; }
+.practiceCard {
+  background: #c49af5;
+  border-radius: 16px;
+  padding: clamp(22px, 3vw, 44px);
+}
+.practiceCard small { font-weight: 600; text-transform: uppercase; letter-spacing: .1em; }
+.practiceCard h3 { font-size: clamp(24px, 2.4vw, 36px); margin: 20px 0 0; }
+.practiceCard p { color: #241533; }
+.controls {
+  margin-top: 36px;
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.controls button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  border: 1px solid #111;
+  color: #111;
+  background: transparent;
+  border-radius: 30px;
+  padding: 0 18px;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.controls button:last-child { background: #111; color: white; }
+.controls button:hover { background: white; color: #111; }
+.controls button:focus-visible, .faq summary:focus-visible { outline: 3px solid #111; outline-offset: 4px; }
+.faq details { border-top: 1px solid #ddd; }
+.faq details:last-child { border-bottom: 1px solid #ddd; }
+.faq summary {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  padding: 22px 0;
+  font-size: clamp(17px, 1.5vw, 21px);
+  font-weight: 600;
+  letter-spacing: -.03em;
+  cursor: pointer;
+}
+.faq summary::-webkit-details-marker { display: none; }
+.faq summary::after { content: "+"; font-size: 26px; font-weight: 400; }
+.faq details[open] summary::after { content: "−"; }
+.faq p { margin: 0 24px 24px 0; }
+@media (max-width: 880px) {
+  .split { grid-template-columns: 1fr; gap: 28px; }
+}
+@media (max-width: 400px) {
+  .controls button { padding-inline: 12px; font-size: 13px; }
+  .controls { gap: 8px; }
 }

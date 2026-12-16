@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import { useAppSelector } from "../../utils/auth-store";
 import styles from "./LandingPage.module.css";
@@ -92,7 +92,7 @@ function Practice() {
       <div className={styles.practiceCard}>
         <div aria-live="polite" aria-atomic="true">
           <small>Question {index + 1} of {practiceQuestions.length}</small>
-          <h3>{current.question}</h3>
+          <h3 key={index}>{current.question}</h3>
           <p id="practice-tip" hidden={!showTip}>{current.tip}</p>
         </div>
         <div className={styles.controls}>
@@ -132,6 +132,20 @@ export default function LandingPage() {
   const user = useAppSelector((state) => state.auth.user);
   const start = user ? "/interview" : "/auth";
   const [selected, select] = useState(features[0]);
+  const main = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    if (!main.current || !("IntersectionObserver" in window)) return;
+    const observer = new IntersectionObserver((entries) => {
+      for (const entry of entries) {
+        if (!entry.isIntersecting) continue;
+        entry.target.setAttribute("data-revealed", "");
+        observer.unobserve(entry.target);
+      }
+    });
+    main.current.querySelectorAll("[data-reveal]").forEach((item) => observer.observe(item));
+    return () => observer.disconnect();
+  }, []);
   return (
     <div className={styles.page} id="top">
       <title>AskCV | Personalized interview preparation</title>
@@ -144,7 +158,7 @@ export default function LandingPage() {
         </nav>
       </header>
 
-      <main>
+      <main ref={main}>
         <section className={styles.hero}>
           <h1>Your resume. Your next role.<br />Your interview, reimagined.</h1>
           <p>Turn your resume and a job description into interview questions, sample answers and a daily practice plan.</p>
@@ -158,7 +172,7 @@ export default function LandingPage() {
           <h2 id="features-title">Inside your interview report.</h2>
           <div className={styles.cards}>
             {features.map((feature, index) => (
-              <a key={feature.category} className={feature.color} href="#sample" onClick={() => select(feature)}>
+              <a data-reveal="" key={feature.category} className={feature.color} href="#sample" onClick={() => select(feature)}>
                 <small>0{index + 1}</small>
                 <h3>{feature.title}</h3>
                 <p>{feature.detail}</p>
@@ -173,7 +187,7 @@ export default function LandingPage() {
             <small>Sample report</small>
             <h2 id="sample-title">Frontend developer intern</h2>
             <p>Resume match <strong>82 / 100</strong></p>
-            <meter min="0" max="100" value="82" aria-label="Sample resume match" />
+            <meter data-reveal="" min="0" max="100" value="82" aria-label="Sample resume match" />
           </div>
           <div>
             <div className={styles.options} role="group" aria-label="Report examples">
@@ -185,7 +199,7 @@ export default function LandingPage() {
               ))}
             </div>
             <article aria-live="polite" aria-atomic="true">
-              <h3>{selected.example}</h3>
+              <h3 key={selected.category}>{selected.example}</h3>
               {selected.notes.map(([label, text]) => (
                 <p key={label}><strong>{label}</strong>{text}</p>
               ))}
@@ -197,7 +211,7 @@ export default function LandingPage() {
           <h2>How it works</h2>
           <ol>
             {steps.map(([title, detail], index) => (
-              <li key={title}>
+              <li data-reveal="" key={title}>
                 <span aria-hidden="true">0{index + 1}</span>
                 <h3>{title}</h3>
                 <p>{detail}</p>
@@ -220,7 +234,7 @@ export default function LandingPage() {
           </div>
         </section>
 
-        <section className={styles.closing} aria-labelledby="closing-title">
+        <section data-reveal="" className={styles.closing} aria-labelledby="closing-title">
           <div>
             <h2 id="closing-title">Ready to practice for your next interview?</h2>
             <p>Bring your resume and a job description. Get questions tailored to the role.</p>
