@@ -1,0 +1,99 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { createGenerateInterviewController } from "../src/controllers/interview.controller.ts";
+
+function pdfWithText(text) {
+  const stream = `BT /F1 12 Tf 72 720 Td (${text}) Tj ET`;
+  const objects = [
+    "<< /Type /Catalog /Pages 2 0 R >>",
+    "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>",
+    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+    `<< /Length ${Buffer.byteLength(stream)} >>\nstream\n${stream}\nendstream`,
+  ];
+  let pdf = "%PDF-1.4\n";
+  const offsets = [0];
+  for (const [index, object] of objects.entries()) {
+    offsets.push(Buffer.byteLength(pdf));
+    pdf += `${index + 1} 0 obj\n${object}\nendobj\n`;
+  }
+  const xref = Buffer.byteLength(pdf);
+  pdf += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
+  for (const offset of offsets.slice(1)) pdf += `${String(offset).padStart(10, "0")} 00000 n \n`;
+  pdf += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`;
+  return Buffer.from(pdf);
+}
+
+function request(buffer = pdfWithText("Jane Doe BCA Projects React Skills TypeScript")) {
+  return {
+    file: { buffer, size: buffer.length, originalname: "resume.pdf" },
+    body: { jobDescription: "React developer role", selfDescription: "" },
+  };
+}
+
+function response() {
+  return {
+    locals: { auth: { user: { id: "507f1f77bcf86cd799439011" } } },
+    statusCode: 200,
+    status(code) { this.statusCode = code; return this; },
+    json(body) { this.body = body; return this; },
+  };
+}
+
+test("invalid AI assessment returns field errors without generating or saving", async () => {
+  const called = [];
+  const controller = createGenerateInterviewController({
+    validate: async () => ({ valid: false, errors: { jobDescription: "Describe a real role." } }),
+    generate: async () => { called.push("generate"); },
+    save: async () => { called.push("save"); },
+  });
+  const res = response();
+  await controller(request(), res);
+  assert.equal(res.statusCode, 422);
+  assert.deepEqual(res.body.errors, { jobDescription: "Describe a real role." });
+  assert.deepEqual(called, []);
+});
+
+test("valid inputs generate and save once, including optional empty self-description", async () => {
+  const called = [];
+  const report = { matchScore: 80, technicalQuestions: [], behavioralQuestions: [], skillGaps: [], preparationPlan: [] };
+  const controller = createGenerateInterviewController({
+    validate: async (input) => { called.push(["validate", input]); return { valid: true, errors: {} }; },
+    generate: async (input) => { called.push(["generate", input]); return report; },
+    save: async (document) => { called.push(["save", document]); return { id: "report-id" }; },
+  });
+  const res = response();
+  await controller(request(), res);
+  assert.equal(res.statusCode, 201);
+  assert.equal(res.body.id, "report-id");
+  assert.equal(called[0][1].selfDescription, "");
+  assert.match(called[0][1].resumeText, /Jane Doe/);
+  assert.equal(called[1][1].resume, called[0][1].resumeText);
+  assert.equal(called[2][1].userId, "507f1f77bcf86cd799439011");
+});
+
+test("AI validation failure is retryable and does not create a report", async () => {
+  const called = [];
+  const controller = createGenerateInterviewController({
+    validate: async () => { throw new Error("timeout"); },
+    generate: async () => { called.push("generate"); },
+    save: async () => { called.push("save"); },
+  });
+  const res = response();
+  await controller(request(), res);
+  assert.equal(res.statusCode, 502);
+  assert.match(res.body.message, /try again/i);
+  assert.deepEqual(called, []);
+});
+
+test("image-only PDF returns a resume extraction error", async () => {
+  const controller = createGenerateInterviewController({
+    validate: async () => { throw new Error("unexpected AI call"); },
+    generate: async () => { throw new Error("unexpected generation"); },
+    save: async () => { throw new Error("unexpected save"); },
+  });
+  const res = response();
+  await controller(request(pdfWithText("")), res);
+  assert.equal(res.statusCode, 422);
+  assert.match(res.body.errors.resume, /extractable text/i);
+});

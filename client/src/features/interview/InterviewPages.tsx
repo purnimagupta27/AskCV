@@ -93,7 +93,11 @@ export function InterviewInput() {
       });
       if (!response.ok) {
         const body = await response.json().catch(() => null);
-        setError(body?.message || "We couldn’t generate your report. Please try again.");
+        const fieldErrors = body?.errors as Record<string, unknown> | undefined;
+        const details = fieldErrors && Object.entries(fieldErrors)
+          .filter((entry): entry is [string, string] => typeof entry[1] === "string")
+          .map(([field, message]) => `${field === "jobDescription" ? "Job description" : field === "selfDescription" ? "Self-description" : "Resume"}: ${message}`);
+        setError(details?.length ? details.join(" ") : body?.message || "We couldn't generate your report. Please try again.");
         return;
       }
       const report: Report = await response.json();
