@@ -133,3 +133,21 @@
   .cv-composer { padding: 9px; }
   .cv-intro p { font-size: 15px; }
 }
+
+
+.cv-mode,.cv-row,.cv-source {display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.cv-mode {justify-content:center;margin:20px auto;font-size:.95rem}
+.cv-mode input,.cv-edit input[type=checkbox] {accent-color:#354c2b}
+.cv-run {max-width:980px}
+.cv-run h1 {font-size:clamp(36px,5vw,62px)}
+.cv-row {justify-content:space-between;margin-bottom:20px}
+.cv-run button:not(.cv-button){background:#fffefa;border:1px solid #c6ceba;padding:10px 15px;border-radius:24px;color:#31432a;cursor:pointer}
+.cv-run button:disabled {opacity:.55;cursor:default}
+.cv-edit {padding:0;margin:0;border:0;min-width:0}
+.cv-edit .cv-card {margin:20px 0}
+.cv-edit h2 {margin:0}
+.cv-edit label {display:block;margin:14px 0;font-size:.95rem;line-height:1.6}
+.cv-edit :is(input:not([type=checkbox]),textarea,select) {font:inherit;display:block;width:100%;margin-top:6px;border-radius:8px;border:1px solid #d2d6cb;background:white;padding:10px;color:inherit}
+.cv-source label {flex:1 1 240px;min-width:0}
+.cv-source {margin-bottom:14px}
+.cv-status {padding:14px 0;border-top:1px solid #ddd}

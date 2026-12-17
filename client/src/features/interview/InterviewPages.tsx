@@ -1,3 +1,4 @@
+import { discoverRun } from "./projectApi";
 import { Menu } from "@base-ui/react/menu";
 import { useRef, useState, type FormEvent } from "react";
 import { Link, Navigate, Outlet, useLocation, useNavigate } from "react-router";
@@ -20,10 +21,10 @@ export function InterviewLayout() {
   const { user, status } = useAppSelector((state) => state.auth);
   const { refetch } = authClient.useSession();
 
-  if (status === "loading") return <main className="cv-shell" role="status">Checking your session…</main>;
+  if (status === "loading") return <main className="cv-shell" role="status">Checking your session.</main>;
   if (status === "error") return (
     <main className="cv-shell">
-      <p role="alert">We couldn’t check your session.</p>
+      <p role="alert">We couldn't check your session.</p>
       <button className="cv-button" onClick={() => void refetch()}>Retry connection</button>
     </main>
   );
@@ -45,6 +46,7 @@ export function InterviewInput() {
   const { user } = useAppSelector((state) => state.auth);
   const picker = useRef<HTMLInputElement>(null);
   const editor = useRef<HTMLTextAreaElement>(null);
+  const [byProject, setByProject] = useState(true);
   const [resume, setResume] = useState<File>();
   const [job, setJob] = useState("");
   const [about, setAbout] = useState("");
@@ -87,6 +89,11 @@ export function InterviewInput() {
     setError("");
     setBusy(true);
     try {
+      if (byProject) {
+        const run = await discoverRun(data);
+        navigate("/interview/result/" + run.runId);
+        return;
+      }
       const response = await fetch(`${API_URL}/api/interview/generate`, {
         method: "POST",
         credentials: "include",
@@ -105,8 +112,9 @@ export function InterviewInput() {
       }
       const report: Report = await response.json();
       navigate("/interview/result", { state: { report, owner: user?.id } });
-    } catch {
-      setError("We couldn’t connect to AskCV. Check your connection and try again.");
+    } catch (failure) {
+      if (byProject && failure instanceof Error) return setError(failure.message);
+      setError("We couldn't connect to AskCV. Check your connection and try again.");
     } finally {
       setBusy(false);
     }
@@ -119,6 +127,10 @@ export function InterviewInput() {
         <p>Add your resume and job description. You can also include a self-description.</p>
       </section>
       <form onSubmit={submit} aria-busy={busy}>
+        <div className="cv-mode">
+          <label><input type="radio" checked={byProject} disabled={busy} onChange={()=>setByProject(true)} /> Project reports</label>
+          <label><input type="radio" checked={!byProject} disabled={busy} onChange={()=>setByProject(false)} /> Combined report</label>
+        </div>
         <div className="cv-composer">
           <input hidden ref={picker} type="file" accept=".pdf,application/pdf"
             onChange={(event) => {
@@ -132,16 +144,16 @@ export function InterviewInput() {
                 <button type="button" disabled={busy} title="Replace resume" onClick={() => picker.current?.click()}>
                   {resume.name}
                 </button>
-                <button type="button" disabled={busy} aria-label="Remove resume" onClick={() => setResume(undefined)}>×</button>
+                <button type="button" disabled={busy} aria-label="Remove resume" onClick={() => setResume(undefined)}>x</button>
               </div>
             )}
             {(about || !editingJob) && (
               <>
                 <button type="button" disabled={busy} aria-pressed={editingJob} onClick={() => editDescription(true)}>
-                  Job description {job.trim() && "✓"}
+                  Job description {job.trim() && "�"}
                 </button>
                 <button type="button" disabled={busy} aria-pressed={!editingJob} onClick={() => editDescription(false)}>
-                  Self-description {about.trim() && "✓"}
+                  Self-description {about.trim() && "�"}
                 </button>
               </>
             )}
@@ -153,7 +165,7 @@ export function InterviewInput() {
                 <Menu.Positioner align="start" sideOffset={10}>
                   <Menu.Popup className="cv-menu" finalFocus={false}>
                     <Menu.Item onClick={() => picker.current?.click()}>
-                      Resume <small>PDF · up to 5 MB</small>
+                      Resume <small>PDF � up to 5 MB</small>
                     </Menu.Item>
                     <Menu.Item onClick={() => editDescription(false)}>Self-description <small>Optional</small></Menu.Item>
                     <Menu.Item onClick={() => editDescription(true)}>Job description</Menu.Item>
@@ -167,7 +179,7 @@ export function InterviewInput() {
               disabled={busy}
               rows={1}
               aria-label={editingJob ? "Job description" : "Self-description"}
-              placeholder={editingJob ? "Paste the job description…" : "Tell us about yourself…"}
+              placeholder={editingJob ? "Paste the job description." : "Tell us about yourself."}
               value={editingJob ? job : about}
               onChange={(event) => {
                 if (editingJob) setJob(event.target.value);
@@ -181,7 +193,7 @@ export function InterviewInput() {
           </div>
         </div>
         {error && <p className="auth-error" role="alert">{error}</p>}
-        {busy && <p className="cv-muted" role="status">AskCV is reviewing your resume and preparing your report.</p>}
+        {busy && <p className="cv-muted" role="status">{byProject ? "Finding projects in your resume…" : "Preparing your report…"}</p>}
       </form>
     </main>
   );
@@ -240,7 +252,7 @@ export function InterviewResult() {
         {report.preparationPlan.length === 0 && <p className="cv-muted">No preparation steps were generated.</p>}
         {report.preparationPlan.map(({ day, focus, tasks }, index) => (
           <details key={index}>
-            <summary>Day {day} · {focus}</summary>
+            <summary>Day {day} � {focus}</summary>
             <ul>{tasks.map((task, taskIndex) => <li key={taskIndex}>{task}</li>)}</ul>
           </details>
         ))}
