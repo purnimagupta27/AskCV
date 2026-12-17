@@ -5,59 +5,21 @@ import { SignOutButton } from "../auth/components/SignOutButton";
 import { useAppSelector } from "../../utils/auth-store";
 import styles from "./LandingPage.module.css";
 
+import { projects } from "./sampleProjects";
+
+const chapters = ["Technical", "Behavioral", "Skill gaps", "Prep plan", "Job searches"];
 const features = [
-  {
-    category: "Technical",
-    title: "Technical questions",
-    detail: "Practice questions about your projects with suggested answers.",
-    color: styles.mint,
-    example: "How did you keep your image feed fast?",
-    notes: [
-      ["What it tests", "Can you explain how you measured and improved performance?"],
-      ["Suggested answer", "I checked the network panel and saw that the feed loaded every image at once. I added pagination and lazy loading. Then I compared the initial download size before and after the change."],
-    ],
-  },
-  {
-    category: "Behavioral",
-    title: "Behavioral questions",
-    detail: "Learn what interviewers are looking for when they ask about your experience.",
-    color: styles.black,
-    example: "Tell me about a time feedback changed your design.",
-    notes: [
-      ["What it tests", "How you listen to users and respond to feedback."],
-      ["Suggested answer", "A classmate couldn't tell whether a photo had been saved. I changed the icon state and added a confirmation message. When we tried the flow again, she could tell immediately."],
-    ],
-  },
-  {
-    category: "Skill gaps",
-    title: "Skill gap analysis",
-    detail: "See which skills the job calls for and which gaps matter most.",
-    color: styles.lavender,
-    example: "Which skills need more practice?",
-    notes: [
-      ["High priority", "Component testing. The role requires React Testing Library, but the resume lists only manual testing."],
-      ["Medium priority", "Accessibility. The role mentions keyboard navigation, which the project descriptions don't cover."],
-    ],
-  },
-  {
-    category: "Plan",
-    title: "Daily prep plan",
-    detail: "Get a focused set of practice tasks for each day.",
-    color: styles.lime,
-    example: "Start with the save button.",
-    notes: [
-      ["Day 1", "Write a component test that clicks Save and checks for confirmation. Test what happens when the request fails."],
-      ["Day 2", "Use the button with a keyboard. Check that focus stays visible and a screen reader announces the saved state."],
-    ],
-  },
+  { title: "Technical questions", detail: "Explain how you built a feature, what broke and how you checked your fix.", color: styles.mint, chapter: 0 },
+  { title: "Behavioral questions", detail: "Use real decisions from the same project to talk about feedback and teamwork.", color: styles.black, chapter: 1 },
+  { title: "Skill gaps & plan", detail: "Compare your project with the role and see what to practice next.", color: styles.lavender, chapter: 2 },
+  { title: "Relevant jobs", detail: "Explore job searches that fit the skills you used and the work you want to do.", color: styles.lime, chapter: 4 },
 ];
 
 const steps = [
-  ["Upload your resume", "Choose a PDF up to 5 MB with selectable text."],
-  ["Add the job description", "Paste the role requirements. You can also tell AskCV more about yourself."],
-  ["Open your report", "Check your match score, rehearse answers and follow your daily plan."],
+  ["Upload your resume", "Choose a text-based PDF up to 5 MB. Include each project and what you contributed."],
+  ["Describe your ideal job", "Paste a listing or describe the role, skills and responsibilities you want."],
+  ["Practice for the role", "Get a resume match score and practice questions. Separate reports for each project and job links are coming next."],
 ];
-
 const practiceQuestions = [
   {
     question: "Which project would you show us first, and why?",
@@ -74,6 +36,8 @@ const practiceQuestions = [
 ];
 
 const faqs = [
+  ["Will every project get its own report?", "That’s the plan. A resume with two projects will produce two reports, and three projects will produce three. Each will have five technical and five behavioral questions. Today, AskCV generates one combined report."],
+  ["Are the job links live recommendations?", "The preview links open example searches on LinkedIn. Personalized links based on your resume and target role are still in development."],
   ["What kind of resume can I upload?", "Use a PDF up to 5 MB. Try selecting a line of text in the file. If you can't, export it from your document editor as a text-based PDF."],
   ["How much of the job description should I include?", "Include the role, responsibilities and required skills. If you have the job listing, paste those sections directly."],
   ["Do I need to write a self-description?", "It's optional. Use it to mention experience your resume leaves out, such as a project you're still building or a team you led."],
@@ -171,7 +135,17 @@ export default function LandingPage() {
       {busy ? "Opening Google…" : "Start Preparing"} <Arrow />
     </button>
   );
-  const [selected, select] = useState(features[0]);
+  const [project, setProject] = useState(projects[0]);
+  const [chapter, setChapter] = useState(0);
+  const topic = chapter === 0 ? project.technical : chapter === 1 ? project.behavioral : null;
+  const last = chapter === chapters.length - 1;
+  const story = useRef<HTMLDivElement>(null);
+
+  function changeChapter(next: number) {
+    setChapter(next);
+    story.current?.focus({ preventScroll: true });
+    story.current?.scrollIntoView({ block: "start" });
+  }
   const main = useRef<HTMLElement>(null);
 
   useEffect(() => {
@@ -216,10 +190,11 @@ export default function LandingPage() {
         </section>
 
         <section id="features" aria-labelledby="features-title">
-          <h2 id="features-title">Inside your interview report.</h2>
+          <h2 id="features-title">One project. One report.</h2>
+          <p className={styles.intro}>Coming soon &middot; 10 interview questions for each project on your resume, plus links to relevant jobs.</p>
           <div className={styles.cards}>
             {features.map((feature, index) => (
-              <a data-reveal="" key={feature.category} className={feature.color} href="#sample" onClick={() => select(feature)}>
+              <a data-reveal="" key={feature.title} className={feature.color} href="#sample" onClick={() => setChapter(feature.chapter)}>
                 <small>0{index + 1}</small>
                 <h3>{feature.title}</h3>
                 <p>{feature.detail}</p>
@@ -231,29 +206,99 @@ export default function LandingPage() {
 
         <section id="sample" className={styles.sample} tabIndex={-1} aria-labelledby="sample-title">
           <div>
-            <small>Sample report</small>
+            <small>Fictional resume &middot; 2 projects</small>
             <h2 id="sample-title">Frontend developer intern</h2>
-            <p>Resume match <strong>82 / 100</strong></p>
-            <meter data-reveal="" min="0" max="100" value="82" aria-label="Sample resume match" />
-          </div>
-          <div>
-            <div className={styles.options} role="group" aria-label="Report examples">
-              {features.map(feature => (
-                <button key={feature.category} className={selected === feature ? feature.color : undefined}
-                  aria-pressed={selected === feature} onClick={() => select(feature)}>
-                  {feature.category}
-                </button>
+            <div className={styles.options} role="group" aria-label="Sample resume projects">
+              {projects.map(item => (
+                <button key={item.name} aria-pressed={item === project} onClick={() => {
+                  setProject(item);
+                  setChapter(0);
+                }}>{item.name}</button>
               ))}
             </div>
-            <article aria-live="polite" aria-atomic="true">
-              <h3 key={selected.category}>{selected.example}</h3>
-              {selected.notes.map(([label, text]) => (
-                <p key={label}><strong>{label}</strong>{text}</p>
+            <p><b>Sample job description</b><br />Build React interfaces, integrate APIs and test accessible forms and error states.</p>
+            <p><b>From the resume</b><br />{project.summary}</p>
+            <p>Sample resume match <strong>82 / 100</strong></p>
+            <meter data-reveal="" min="0" max="100" value="82" aria-label="Sample resume match" />
+          </div>
+          <div className={styles.story} ref={story} tabIndex={-1} aria-label="Sample project report" role="region">
+            <div className={styles.progress} aria-hidden="true">
+              {chapters.map((name, i) => <span key={name} data-active={i <= chapter} />)}
+            </div>
+            <div className={styles.chapters} role="group" aria-label="Report chapters">
+              {chapters.map((name, i) => (
+                <button key={name} aria-pressed={chapter === i} onClick={() => setChapter(i)}>{name}</button>
               ))}
+            </div>
+            <article>
+              <div key={project.name + chapter}>
+                <small aria-live="polite">{project.name} &middot; {chapter + 1} / {chapters.length} &middot; {chapters[chapter]}</small>
+                {topic && (
+                  <>
+                    <h3>{chapters[chapter]} questions</h3>
+                    <p>Try answering aloud, then compare your approach with the sample.</p>
+                    {topic.map(({ prompt, tests, answer }, index) => (
+                      <details key={prompt} open={index === 0} className={styles.lesson}>
+                        <summary>
+                          <span>{String(index + 1 + chapter * topic.length).padStart(2, "0")}</span>
+                          {prompt}
+                        </summary>
+                        <p><strong>What it tests</strong>{tests}</p>
+                        <p><strong>Sample answer</strong>{answer}</p>
+                      </details>
+                    ))}
+                  </>
+                )}
+                {chapter === 2 && (
+                  <>
+                    <h3>Skills to demonstrate</h3>
+                    <p>These are gaps in the sample resume. If you already have the skill, add a specific example of how you used it.</p>
+                    {project.gaps.map(gap => (
+                      <div className={styles.gap} key={gap.skill}>
+                        <h4><span data-priority={gap.priority}>{gap.priority} priority</span>{gap.skill}</h4>
+                        <p>{gap.evidence}</p>
+                        <p><strong>Try this</strong>{gap.task}</p>
+                        <p><strong>Success check</strong>{gap.check}</p>
+                      </div>
+                    ))}
+                  </>
+                )}
+                {chapter === 3 && (
+                  <>
+                    <h3>Your {project.gaps.length}-day practice plan</h3>
+                    <p>Spend 30 minutes a day on the {project.name.toLowerCase()}. Finish each session by explaining your change aloud.</p>
+                    {project.gaps.map((gap, day) => (
+                      <div key={gap.skill} className={styles.gap}>
+                        <h4>Day {day + 1} &middot; {gap.skill}</h4>
+                        <p>{gap.task}</p>
+                        <details>
+                          <summary>Check your work</summary>
+                          <p>{gap.check}</p>
+                        </details>
+                      </div>
+                    ))}
+                  </>
+                )}
+                {last && (
+                  <>
+                    <h3>Where could you use these skills?</h3>
+                    <p>Explore example searches on LinkedIn. Personalized job links are coming soon.</p>
+                    {project.roles.map(role => (
+                      <a key={role} href={`https://www.linkedin.com/jobs/search/?keywords=${encodeURIComponent(role)}`}
+                        target="_blank" rel="noopener noreferrer">{role} <span aria-hidden="true">↗</span></a>
+                    ))}
+                  </>
+                )}
+              </div>
             </article>
+            <div className={styles.controls}>
+              <button disabled={chapter === 0} onClick={() => changeChapter(chapter - 1)}>Back</button>
+              <button onClick={() => changeChapter(last ? 0 : chapter + 1)}>
+                {last ? "Start over" : chapters[chapter + 1]} <Arrow />
+              </button>
+            </div>
           </div>
         </section>
-
         <section id="how" className={styles.how}>
           <h2>How it works</h2>
           <ol>
@@ -284,7 +329,7 @@ export default function LandingPage() {
         <section data-reveal="" className={styles.closing} aria-labelledby="closing-title">
           <div>
             <h2 id="closing-title">Ready to practice for your next interview?</h2>
-            <p>Bring your resume and a job description. Get questions tailored to the role.</p>
+            <p>Upload your resume and describe your target role to get your interview questions.</p>
           </div>
           {start}
         </section>
