@@ -64,18 +64,22 @@ async function main() {
               }
             : null,
         );
-      if (url.endsWith("/generate"))
+      if (url.endsWith("/generate")) {
+        const questions = (kind) => Array.from({ length: 10 }, (_, i) => ({
+          question: kind + " question " + (i + 1), intention: "Reason", answer: "Example",
+        }));
         return reply(
           {
             id: "old",
             matchScore: 71,
-            technicalQuestions: [],
-            behavioralQuestions: [],
+            technicalQuestions: questions('Technical'),
+            behavioralQuestions: questions('Behavioral'),
             skillGaps: [],
             preparationPlan: [],
           },
           201,
         );
+      }
       if (url.endsWith("/projects")) {
         assert(request.postDataJSON().projects.every((p) => p.consent));
         run.confirmed = true;
@@ -188,6 +192,12 @@ async function main() {
     await page.getByLabel("Generate interview report").click();
     await page.waitForURL(base + "/interview/result");
     await page.getByText("71", { exact: true }).waitFor();
+    for (const kind of ["Technical", "Behavioral"]) {
+      const items = page.locator("summary").filter({ hasText: kind + " question " });
+      assert.equal(await items.count(), 10);
+      await items.last().click();
+      assert.equal(await items.last().innerText(), kind + " question 10");
+    }
     signed = false;
     await page.goto(base + "/interview/result/demo");
     await page.waitForURL(base + "/");

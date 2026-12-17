@@ -1,51 +1,19 @@
 import { interviewReportPrompt } from "../prompts/interview.prompt.js";
 import { z } from "zod";
-import Groq from "groq-sdk";
+import { normalize } from "../schemas/project-report.js";
+import { complete, type Complete } from "./project-extraction.js";
+import { batch } from "./project-review.js";
 
-const ai = new Groq({ apiKey: process.env.GROQ_API_KEY });
+const questions = z.array(z.object({
+  question: z.string(),
+  intention: z.string(),
+  answer: z.string(),
+}));
 
 const interviewReportSchema = z.object({
-  matchScore: z
-    .number()
-    .describe(
-      "The match score between the candidate's resume and the job description.",
-    ),
-  technicalQuestions: z
-    .array(
-      z.object({
-        question: z
-          .string()
-          .describe(
-            "The technical question can be asked during the interview.",
-          ),
-        intention: z
-          .string()
-          .describe("The intention behind the technical question."),
-        answer: z.string().describe("The answer to the technical question."),
-      }),
-    )
-    .describe(
-      "A list of technical questions that can be asked during the interview.",
-    ),
-
-  behavioralQuestions: z
-    .array(
-      z.object({
-        question: z
-          .string()
-          .describe(
-            "The behavioral question can be asked during the interview.",
-          ),
-        intention: z
-          .string()
-          .describe("The intention behind the behavioral question."),
-        answer: z.string().describe("The answer to the behavioral question."),
-      }),
-    )
-    .describe(
-      "A list of behavioral questions that can be asked during the interview.",
-    ),
-
+  matchScore: z.number(),
+  technicalQuestions: questions.describe("Exactly 10 distinct technical questions."),
+  behavioralQuestions: questions.describe("Exactly 10 distinct behavioral questions."),
   skillGaps: z
     .array(
       z.object({
@@ -74,40 +42,22 @@ const interviewReportSchema = z.object({
     .describe("A list of preparation steps for the interview."),
 });
 
-export async function generateInterviewReport({
-  resume,
-  selfDescription,
-  jobDescription,
-}: {
-  resume: string;
-  selfDescription: string;
-  jobDescription: string;
-}) {
-  const response = await ai.chat.completions.create({
-    model: "openai/gpt-oss-20b",
-    messages: [
-      { role: "system", content: interviewReportPrompt },
-      {
-        role: "user",
-        content: JSON.stringify({ resume, selfDescription, jobDescription }),
-      },
-    ],
-    response_format: {
-      type: "json_schema",
-      json_schema: {
-        name: "interview_report",
-        strict: true,
-        schema: z.toJSONSchema(interviewReportSchema),
-      },
-    },
+export async function generateInterviewReport(
+  input: { resume: string; selfDescription: string; jobDescription: string },
+  run: Complete = complete,
+) {
+  return batch(run, "interview_report", interviewReportPrompt, input, interviewReportSchema, (raw) => {
+    const report = interviewReportSchema.parse(raw);
+    const { technicalQuestions, behavioralQuestions } = report;
+    const all = [...technicalQuestions, ...behavioralQuestions];
+    if (
+      technicalQuestions.length !== 10 ||
+      behavioralQuestions.length !== 10 ||
+      new Set(all.map((item) => normalize(item.question))).size !== 20 ||
+      all.some((item) => !normalize(item.question) || !item.intention.trim() || !item.answer.trim())
+    ) {
+      throw new Error("Expected 10 complete, distinct questions in each section.");
+    }
+    return report;
   });
-
-  const text = response.choices[0]?.message?.content;
-
-  if (!text?.trim()) {
-    throw new Error("Groq returned no text for the interview report.");
-  }
-
-  const report = interviewReportSchema.parse(JSON.parse(text));
-  return report;
 }

@@ -48,11 +48,13 @@ export function createGenerateInterviewController(services: {
         return;
     }
 
-    const report: Report = await services.generate({
-        resume: resumeText,
-        selfDescription,
-        jobDescription,
-    });
+    let report: Report;
+    try {
+        report = await services.generate({ resume: resumeText, selfDescription, jobDescription });
+    } catch {
+        res.status(502).json({ message: "We couldn't generate all 20 interview questions. Please try again." });
+        return;
+    }
 
     const { preparationPlan, ...reportFields } = report;
     const savedReport = await services.save({
