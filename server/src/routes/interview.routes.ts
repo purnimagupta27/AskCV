@@ -1,3 +1,4 @@
+import { projectRuns } from "../controllers/project-run.controller.js";
 import { Router, type ErrorRequestHandler } from "express";
 import multer from "multer";
 import {requireAuth } from "../middlewares/requireAuth.js";
@@ -23,6 +24,10 @@ export function createInterviewRouter(auth: Auth): Router {
   };
 
   router.post("/generate", requireAuth(auth), upload.single("resume"), generateInterviewController);
+  router.post("/runs", requireAuth(auth), upload.single("resume"), projectRuns.discoverRun);
+  router.get("/runs/:runId", requireAuth(auth), projectRuns.getRun);
+  router.put("/runs/:runId/projects", requireAuth(auth), projectRuns.confirmProjects);
+  router.post("/runs/:runId/projects/:projectId/report", requireAuth(auth), projectRuns.generateProject);
   router.use(uploadError);
 
   return router;

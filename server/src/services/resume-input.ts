@@ -11,7 +11,7 @@ export async function readResumeInput(req: Request) {
     const selfDescription = typeof req.body?.selfDescription === "string" ? req.body.selfDescription.trim() : "";
 
     if (!resumeFile || !jobDescription) {
-        const missing: InputErrors = {};
+        const missing: Record<string,string> = {};
         if (!resumeFile) missing.resume = "Upload your resume as a PDF.";
         if (!jobDescription) missing.jobDescription = "Add the job description for the role you're preparing for.";
         throw new InputError(missing);
