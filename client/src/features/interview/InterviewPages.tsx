@@ -3,6 +3,7 @@ import { useRef, useState, type FormEvent } from "react";
 import { Link, Navigate, Outlet, useLocation, useNavigate } from "react-router";
 import { API_URL, authClient } from "../../lib/auth-client";
 import { useAppSelector } from "../../utils/auth-store";
+import { SignOutButton } from "../auth/components/SignOutButton";
 import "./interview.css";
 
 type Question = { question: string; intention: string; answer: string };
@@ -26,13 +27,13 @@ export function InterviewLayout() {
       <button className="cv-button" onClick={() => void refetch()}>Retry connection</button>
     </main>
   );
-  if (!user) return <Navigate to="/auth" replace />;
+  if (!user) return <Navigate to="/" replace />;
 
   return (
     <>
       <header className="cv-nav">
         <Link className="brand" to="/interview">AskCV<span className="heading-dot">.</span></Link>
-        <Link to="/auth">Account</Link>
+        <SignOutButton className="cv-signout" />
       </header>
       <Outlet />
     </>

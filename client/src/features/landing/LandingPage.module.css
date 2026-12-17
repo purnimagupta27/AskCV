@@ -64,7 +64,23 @@
   font-size: 12px;
   font-weight: 500;
 }
-.bar nav a:first-child { margin-right: 14px; }
+.page button { cursor: pointer; }
+.page button:disabled { cursor: wait; }
+.bar .outline { background: white; color: inherit; }
+.page .loginError {
+  position: fixed;
+  z-index: 2;
+  bottom: 20px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: 90%;
+  padding: 12px 16px;
+  background: #fff1ed;
+  color: #762e1d;
+  border: 1px solid #edc4bb;
+  border-radius: 10px;
+}
 .bar nav a:not(.primary,.outline):hover, .page footer nav a:hover {
   text-decoration: underline;
   text-underline-offset: 4px;
@@ -208,15 +224,13 @@
   .identity a { font-size: 24px; }
   .bar nav { gap: 7px; }
   .bar .outline, .bar .primary { padding: 0 14px; min-height: 40px; }
-  .page header nav a:first-child { margin: 0 3px 0 0; }
   @media (max-width: 415px) {
-    .page header nav a:first-child { position: absolute; right: 5%; top: 66px; padding: 6px 0; }
-    .actions a { flex: 1 0 auto; }
+    .actions > * { flex: 1 0 auto; }
   }
   .hero h1 { font-size: clamp(36px, 9.8vw, 54px); text-wrap: balance; }
   .hero p { font-size: 16px; margin: 20px auto 24px; }
   .actions { font-size: 14px; gap: 8px; flex-wrap: wrap; }
-  .page .actions a { padding: 0 13px; gap: 6px; min-height: 48px; }
+  .page .actions > * { padding: 0 13px; gap: 6px; min-height: 48px; }
 
   .cards, .how ol { grid-template-columns: 1fr; gap: 14px; }
   .page h3 { font-size: 23px; }

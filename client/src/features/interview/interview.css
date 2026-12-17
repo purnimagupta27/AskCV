@@ -6,7 +6,7 @@
   border-bottom: 1px solid #e0e2d8;
   background: #fffefa;
 }
-.cv-nav > a:last-child { font-size: .9rem; text-underline-offset: 4px; }
+.cv-signout { font-size: .9rem; background: none; border: 0; color: inherit; cursor: pointer; text-decoration: underline; text-underline-offset: 4px; }
 .cv-shell {
   width: min(1100px, calc(100% - 48px));
   margin: auto;

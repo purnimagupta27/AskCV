@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { Link } from "react-router";
+import { Link, useSearchParams } from "react-router";
+import { authClient } from "../../lib/auth-client";
+import { SignOutButton } from "../auth/components/SignOutButton";
 import { useAppSelector } from "../../utils/auth-store";
 import styles from "./LandingPage.module.css";
 
@@ -123,14 +125,52 @@ function Wordmark() {
   return (
     <div className={styles.identity}>
       <a href="#top">AskCV.</a>
-      <span>AI-powered interview preparation</span>
     </div>
   );
 }
 
 export default function LandingPage() {
-  const user = useAppSelector((state) => state.auth.user);
-  const start = user ? "/interview" : "/auth";
+  const { user, status } = useAppSelector((state) => state.auth);
+  const [params, setParams] = useSearchParams();
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const disabled = busy || status === "loading";
+
+  async function signIn() {
+    if (disabled) return;
+    setBusy(true);
+    setFailed(false);
+    if (params.has("error")) {
+      const next = new URLSearchParams(params);
+      next.delete("error");
+      next.delete("error_description");
+      setParams(next, { replace: true });
+    }
+    try {
+      const { data, error } = await authClient.signIn.social({
+        provider: "google",
+        callbackURL: `${window.location.origin}/interview`,
+        errorCallbackURL: `${window.location.origin}/`,
+        disableRedirect: true,
+      });
+      if (!error && data?.url) {
+        window.location.assign(data.url);
+        return;
+      }
+    } catch {
+      // Keep visitors on the landing page so they can retry.
+    }
+    setFailed(true);
+    setBusy(false);
+  }
+
+  const start = user ? (
+    <Link className={styles.primary} to="/interview">Start Preparing <Arrow /></Link>
+  ) : (
+    <button className={styles.primary} disabled={disabled} onClick={signIn}>
+      {busy ? "Opening Google…" : "Start Preparing"} <Arrow />
+    </button>
+  );
   const [selected, select] = useState(features[0]);
   const main = useRef<HTMLElement>(null);
 
@@ -152,18 +192,25 @@ export default function LandingPage() {
       <header className={styles.bar}>
         <Wordmark />
         <nav aria-label="Main">
-          <a href="#how">How it works</a>
-          <Link className={styles.outline} to="/auth">{user ? "Account" : "Log in"}</Link>
-          <Link className={styles.primary} to={start}>Get Started</Link>
+          {user ? <SignOutButton className={styles.outline} /> : (
+            <button className={styles.primary} disabled={disabled} onClick={signIn}>
+              {busy ? "Opening Google…" : "Log in"}
+            </button>
+          )}
         </nav>
       </header>
+      {!user && (failed || params.has("error")) && (
+        <p role="alert" className={styles.loginError}>
+          Google sign-in didn't finish. Please try again.
+        </p>
+      )}
 
       <main ref={main}>
         <section className={styles.hero}>
           <h1>Your resume. Your next role.<br />Your interview, reimagined.</h1>
           <p>Turn your resume and a job description into interview questions, sample answers and a daily practice plan.</p>
           <div className={styles.actions}>
-            <Link className={styles.primary} to={start}>Start Preparing <Arrow /></Link>
+            {start}
             <a className={styles.outline} href="#features">Explore Features</a>
           </div>
         </section>
@@ -239,7 +286,7 @@ export default function LandingPage() {
             <h2 id="closing-title">Ready to practice for your next interview?</h2>
             <p>Bring your resume and a job description. Get questions tailored to the role.</p>
           </div>
-          <Link className={styles.primary} to={start}>Start Preparing <Arrow /></Link>
+          {start}
         </section>
       </main>
       <footer className={styles.bar}>
@@ -247,6 +294,7 @@ export default function LandingPage() {
         <nav aria-label="Footer">
           <a href="#features">Features</a>
           <a href="#sample">Sample report</a>
+          <a href="#how">How it works</a>
           <a href="#top">Back to top</a>
           <span>&copy; {new Date().getFullYear()} AskCV</span>
         </nav>
