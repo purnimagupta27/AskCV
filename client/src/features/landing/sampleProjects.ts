@@ -61,7 +61,6 @@ export const projects = [
         check: "The task stays visible, the warning clears after a successful retry and a reload restores the task.",
       },
     ],
-    roles: ["React frontend intern", "Frontend testing intern"],
   },
   {
     name: "Weather app",
@@ -120,6 +119,5 @@ export const projects = [
         check: "A keyboard user can select the second city and a screen reader announces its name and forecast.",
       },
     ],
-    roles: ["Frontend API integration intern", "React dashboard intern"],
   },
 ];

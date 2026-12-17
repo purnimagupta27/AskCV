@@ -7,18 +7,18 @@ import styles from "./LandingPage.module.css";
 
 import { projects } from "./sampleProjects";
 
-const chapters = ["Technical", "Behavioral", "Skill gaps", "Prep plan", "Job searches"];
+const chapters = ["Technical", "Behavioral", "Skill gaps", "Prep plan"];
 const features = [
   { title: "Technical questions", detail: "Explain how you built a feature, what broke and how you checked your fix.", color: styles.mint, chapter: 0 },
   { title: "Behavioral questions", detail: "Use real decisions from the same project to talk about feedback and teamwork.", color: styles.black, chapter: 1 },
-  { title: "Skill gaps & plan", detail: "Compare your project with the role and see what to practice next.", color: styles.lavender, chapter: 2 },
-  { title: "Relevant jobs", detail: "Explore job searches that fit the skills you used and the work you want to do.", color: styles.lime, chapter: 4 },
+  { title: "Skill gap analysis", detail: "Compare your project with the role and see what to practice next.", color: styles.lavender, chapter: 2 },
+  { title: "Daily prep plan", detail: "Practice one skill each day with a specific task and a way to check your work.", color: styles.lime, chapter: 3 },
 ];
 
 const steps = [
   ["Upload your resume", "Choose a text-based PDF up to 5 MB. Include each project and what you contributed."],
   ["Describe your ideal job", "Paste a listing or describe the role, skills and responsibilities you want."],
-  ["Practice for the role", "Get a resume match score and practice questions. Separate reports for each project and job links are coming next."],
+  ["Practice for the role", "Get a resume match score and practice questions. Separate reports for each project are coming soon."],
 ];
 const practiceQuestions = [
   {
@@ -37,7 +37,6 @@ const practiceQuestions = [
 
 const faqs = [
   ["Will every project get its own report?", "That’s the plan. A resume with two projects will produce two reports, and three projects will produce three. Each will have five technical and five behavioral questions. Today, AskCV generates one combined report."],
-  ["Are the job links live recommendations?", "The preview links open example searches on LinkedIn. Personalized links based on your resume and target role are still in development."],
   ["What kind of resume can I upload?", "Use a PDF up to 5 MB. Try selecting a line of text in the file. If you can't, export it from your document editor as a text-based PDF."],
   ["How much of the job description should I include?", "Include the role, responsibilities and required skills. If you have the job listing, paste those sections directly."],
   ["Do I need to write a self-description?", "It's optional. Use it to mention experience your resume leaves out, such as a project you're still building or a team you led."],
@@ -191,7 +190,7 @@ export default function LandingPage() {
 
         <section id="features" aria-labelledby="features-title">
           <h2 id="features-title">One project. One report.</h2>
-          <p className={styles.intro}>Coming soon &middot; 10 interview questions for each project on your resume, plus links to relevant jobs.</p>
+          <p className={styles.intro}>Coming soon &middot; 10 interview questions for each project on your resume, with sample answers and a daily practice plan.</p>
           <div className={styles.cards}>
             {features.map((feature, index) => (
               <a data-reveal="" key={feature.title} className={feature.color} href="#sample" onClick={() => setChapter(feature.chapter)}>
@@ -238,7 +237,7 @@ export default function LandingPage() {
                     <h3>{chapters[chapter]} questions</h3>
                     <p>Try answering aloud, then compare your approach with the sample.</p>
                     {topic.map(({ prompt, tests, answer }, index) => (
-                      <details key={prompt} open={index === 0} className={styles.lesson}>
+                      <details name="sample-questions" key={prompt} open={index === 0} className={styles.lesson}>
                         <summary>
                           <span>{String(index + 1 + chapter * topic.length).padStart(2, "0")}</span>
                           {prompt}
@@ -271,21 +270,11 @@ export default function LandingPage() {
                       <div key={gap.skill} className={styles.gap}>
                         <h4>Day {day + 1} &middot; {gap.skill}</h4>
                         <p>{gap.task}</p>
-                        <details>
+                        <details name="sample-prep-checks">
                           <summary>Check your work</summary>
                           <p>{gap.check}</p>
                         </details>
                       </div>
-                    ))}
-                  </>
-                )}
-                {last && (
-                  <>
-                    <h3>Where could you use these skills?</h3>
-                    <p>Explore example searches on LinkedIn. Personalized job links are coming soon.</p>
-                    {project.roles.map(role => (
-                      <a key={role} href={`https://www.linkedin.com/jobs/search/?keywords=${encodeURIComponent(role)}`}
-                        target="_blank" rel="noopener noreferrer">{role} <span aria-hidden="true">↗</span></a>
                     ))}
                   </>
                 )}
@@ -318,7 +307,7 @@ export default function LandingPage() {
           <h2 id="faq-title">Before you start.</h2>
           <div className={styles.faq}>
             {faqs.map(([question, answer]) => (
-              <details key={question}>
+              <details name="landing-faq" key={question}>
                 <summary>{question}</summary>
                 <p>{answer}</p>
               </details>

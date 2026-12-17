@@ -61,7 +61,6 @@
 .story summary { cursor: pointer; font-weight: 600; padding: 6px 0; }
 
 
-.story article a { display: block; font-weight: 600; margin-top: 18px; text-underline-offset: 4px; text-decoration: underline; }
 .story .controls { border-top: 1px solid #d9d9d3; padding-top: 20px; margin-top: 22px; }
 .story .controls button:disabled { background: transparent; color: #777; border-color: #ccc; cursor: default; }
 @media (max-width: 880px) {
