@@ -36,7 +36,7 @@ const practiceQuestions = [
 ];
 
 const faqs = [
-  ["Will every project get its own report?", "That’s the plan. A resume with two projects will produce two reports, and three projects will produce three. Each will have five technical and five behavioral questions. Today, AskCV generates one combined report."],
+  ["Will every project get its own report?", "That's the plan. A resume with two projects will produce two reports, and three projects will produce three. Each will have 10 technical and 10 behavioral questions. Today, AskCV generates one combined report."],
   ["What kind of resume can I upload?", "Use a PDF up to 5 MB. Try selecting a line of text in the file. If you can't, export it from your document editor as a text-based PDF."],
   ["How much of the job description should I include?", "Include the role, responsibilities and required skills. If you have the job listing, paste those sections directly."],
   ["Do I need to write a self-description?", "It's optional. Use it to mention experience your resume leaves out, such as a project you're still building or a team you led."],
@@ -131,7 +131,7 @@ export default function LandingPage() {
     <Link className={styles.primary} to="/interview">Start Preparing <Arrow /></Link>
   ) : (
     <button className={styles.primary} disabled={disabled} onClick={signIn}>
-      {busy ? "Opening Google…" : "Start Preparing"} <Arrow />
+      {busy ? "Opening Google." : "Start Preparing"} <Arrow />
     </button>
   );
   const [project, setProject] = useState(projects[0]);
@@ -167,7 +167,7 @@ export default function LandingPage() {
         <nav aria-label="Main">
           {user ? <SignOutButton className={styles.outline} /> : (
             <button className={styles.primary} disabled={disabled} onClick={signIn}>
-              {busy ? "Opening Google…" : "Log in"}
+              {busy ? "Opening Google." : "Log in"}
             </button>
           )}
         </nav>
@@ -190,7 +190,7 @@ export default function LandingPage() {
 
         <section id="features" aria-labelledby="features-title">
           <h2 id="features-title">One project. One report.</h2>
-          <p className={styles.intro}>Coming soon &middot; 10 interview questions for each project on your resume, with sample answers and a daily practice plan.</p>
+          <p className={styles.intro}>Coming soon &middot; 10 technical and 10 behavioral questions per project, with sample answers and seven days of practice.</p>
           <div className={styles.cards}>
             {features.map((feature, index) => (
               <a data-reveal="" key={feature.title} className={feature.color} href="#sample" onClick={() => setChapter(feature.chapter)}>
@@ -264,9 +264,9 @@ export default function LandingPage() {
                 )}
                 {chapter === 3 && (
                   <>
-                    <h3>Your {project.gaps.length}-day practice plan</h3>
+                    <h3>Your {project.plan.length}-day practice plan</h3>
                     <p>Spend 30 minutes a day on the {project.name.toLowerCase()}. Finish each session by explaining your change aloud.</p>
-                    {project.gaps.map((gap, day) => (
+                    {project.plan.map((gap, day) => (
                       <div key={gap.skill} className={styles.gap}>
                         <h4>Day {day + 1} &middot; {gap.skill}</h4>
                         <p>{gap.task}</p>

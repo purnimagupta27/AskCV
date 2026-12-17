@@ -1,3 +1,4 @@
+import { ProjectStory } from "./ProjectStory";
 import {useEffect,useRef,useState} from "react";
 import {Link,useParams} from "react-router";
 import {useAppSelector} from "../../utils/auth-store";
@@ -23,7 +24,7 @@ function EditProjects({run,busy,submit}:{run:Run;busy:boolean;submit:(items:Proj
       <label>Your contribution (optional)<textarea maxLength={3000} value={p.contribution} onChange={e=>change(p.id,{contribution:e.target.value})}/></label>
       <label>Review method<select value={p.mode} onChange={e=>change(p.id,e.target.value==="code"?
         {mode:"code",sources:p.sources.length?p.sources:[{repo:"",folder:""}]}:{mode:"resume-only"})}>
-        <option value="resume-only">Resume only · no code review</option>
+        <option value="resume-only">Resume only � no code review</option>
         <option value="code">Public GitHub code</option>
       </select></label>
       {p.mode==="code" && <>
@@ -40,7 +41,7 @@ function EditProjects({run,busy,submit}:{run:Run;busy:boolean;submit:(items:Proj
     <button disabled={items.length>=30} onClick={()=>setItems([...items,{id:crypto.randomUUID(),name:"",contribution:"",sources:[],resumeRefs:[],mode:"resume-only",consent:false,status:"pending"}])}>+ Add project</button>
     {needsCode && <label className="cv-consent"><input type="checkbox" aria-label="Allow public code review" checked={consent} onChange={e=>setConsent(e.target.checked)}/>
       I authorize AskCV to read these public repositories and send selected code excerpts to Groq for analysis. Only include code you can share. Code is never run.</label>}
-    <p className="cv-muted">Unfinished reports expire after 24 hours. You can return using this page’s URL.</p>
+    <p className="cv-muted">Unfinished reports expire after 24 hours. You can return using this page's URL.</p>
     <button className="cv-button" disabled={!valid || (needsCode && !consent)} onClick={()=>submit(items.map(p=>({...p,consent:p.mode==="code" && consent,
       sources:p.sources.map(s=>({repo:s.repo.trim().replace(/^https:\/\/github\.com\//i,"").replace(/\/$/,"").replace(/\.git$/,""),folder:s.folder.trim()}))})))}>
       Generate reports</button>
@@ -93,24 +94,33 @@ function RunScreen({id}:{id:string}){
     }catch(e){if(active.current)setError(e instanceof Error?e.message:"Connection failed. Reload to resume.")}
     finally{if(active.current)setBusy(false)}
   }
+  const [selected,choose]=useState("");
+  const ready=run?.projects.filter(p=>p.report)??[];
+  const current=ready.find(p=>p.id===selected)??ready[0];
   const count=run?.projects.filter(p=>p.status==="complete").length;
   return <main className="cv-shell cv-run">
     <div className="cv-row"><h1>{run?.confirmed?"Project reports":"Review your projects"}</h1><Link to="/interview">New report</Link></div>
     {error && <p role="alert" className="auth-error">{error}</p>}
-    {!run && !error && <p role="status">Loading your projects…</p>}
+    {!run && !error && <p role="status">Loading your projects.</p>}
     {run && !run.confirmed && <EditProjects run={run} busy={busy} submit={items=>void processProjects(items)}/>}
     {run?.confirmed && <>
       <p role="status">{count} of {run.projects.length} reports ready</p>
       <p>Resume match estimate <strong>{run.matchScore} / 100</strong></p>
       {!busy && run.projects.some(p=>p.status==="pending") && <button className="cv-button" onClick={()=>void processProjects()}>Resume</button>}
       {run.projects.map(p=><div key={p.id} className="cv-row cv-status">
-        <b>{p.name}</b><span>{p.status==="running"?"Reviewing…":p.status}</span>
+        <b>{p.name}</b><span>{p.status==="running"?"Reviewing.":p.status}</span>
         {p.status==="failed" && <>
           <span>{p.error}</span>
           <button disabled={busy} onClick={()=>void processProjects(undefined,p.id)}>Retry {p.name}</button>
           {p.mode==="code" && <button disabled={busy} onClick={()=>void processProjects(undefined,p.id,true)}>Use resume only</button>}
         </>}
       </div>)}
+      {current?.report && <>
+        <nav className="cv-pills" aria-label="Completed reports">
+          {ready.map(item=><button key={item.id} aria-pressed={item.id===current.id} onClick={()=>choose(item.id)}>{item.name}</button>)}
+        </nav>
+        <ProjectStory key={current.id} report={current.report} requirements={run.requirements}/>
+      </>}
     </>}
   </main>
 }

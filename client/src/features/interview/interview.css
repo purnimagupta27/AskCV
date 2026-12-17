@@ -151,3 +151,14 @@
 .cv-source label {flex:1 1 240px;min-width:0}
 .cv-source {margin-bottom:14px}
 .cv-status {padding:14px 0;border-top:1px solid #ddd}
+
+
+.cv-pills {display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:20px 0}
+.cv-run .cv-pills button[aria-pressed=true] {background:#253721;color:white;border-color:#253721}
+.cv-pills button {max-width:100%;overflow-wrap:anywhere}
+.cv-story {line-height:1.55}
+.cv-story article {padding:14px 0;border-top:1px solid #dbe1d4}
+.cv-story .cv-row {margin:26px 0 0}
+.cv-reference {padding:12px;background:#f3f5ee;border-radius:8px;font-size:.92rem}
+.cv-story .cv-muted {margin:6px 0}
+.cv-story summary {scroll-margin:30px}

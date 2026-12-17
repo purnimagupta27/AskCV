@@ -30,7 +30,10 @@ async function main(){
      calls[i]++
      if(i===1 && calls[i]===1){projects[i].status="failed";return reply({message:"Retry"},502)}
      projects[i].status="complete"
-     projects[i].report={projectId:String(i)}
+     const qs=prefix=>Array.from({length:10},(_,n)=>({id:prefix+(n+1),question:projects[i].name+" "+prefix+(n+1),intention:"Reason",answer:"Example",evidenceIds:["R1"]}))
+     projects[i].report={projectId:String(i),technicalQuestions:qs("T"),behavioralQuestions:qs("B"),
+       review:{coverage:"resume-only",limitations:["No source"],evidence:[{id:"R1",locator:"page 1",observation:"filters"}],gaps:[]},
+       preparationPlan:Array.from({length:7},(_,n)=>({day:n+1,focus:"Practice",tasks:["Test"],questionIds:["T2","B2"],gapIds:[],successCheck:"Works"}))}
      return reply(projects[i].report,201)
    }
    return reply(run)
@@ -49,6 +52,37 @@ async function main(){
  await page.getByRole("button",{name:"Retry Weather app"}).click()
  await page.getByText("2 of 2 reports ready",{exact:true}).waitFor()
  assert.deepEqual(calls,[1,2])
+ for(const width of [390,1440]){
+   await page.setViewportSize({width,height:850})
+   await page.reload()
+   await page.getByText("2 of 2 reports ready",{exact:true}).waitFor()
+   for(const p of projects){
+    await page.getByRole('button',{name:p.name,exact:true}).click()
+    assert.equal(await page.locator("details[name=technical]").count(),10)
+    await page.getByText(p.name+" T1",{exact:false}).first().click()
+    await page.getByRole("button",{name:"Behavioral",exact:true}).first().click()
+    assert.equal(await page.locator("details[name=behavioral]").count(),10)
+    await page.getByRole("button",{name:"Skill gaps",exact:true}).first().click()
+    await page.getByText(/No supported gaps/).waitFor()
+    await page.getByRole("button",{name:"Prep plan",exact:true}).first().click()
+    assert.equal(await page.locator("[data-practice-day]").count(),7)
+    await page.getByRole('button',{name:"B2",exact:true}).first().click()
+    await page.locator("details[open] summary").getByText(p.name+" B2",{exact:false}).first().waitFor()
+    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
+   }
+ }
+ await page.goto(base+"/")
+ for(const name of ["Weather app","Task planner"]){
+  await page.getByRole("button",{name,exact:true}).click()
+  assert.equal(await page.locator("#sample article details").count(),10)
+  await page.locator("#sample").getByText("Behavioral",{exact:true}).first().click()
+  assert.equal(await page.locator("#sample article details").count(),10)
+  await page.locator("#sample").getByText("Prep plan",{exact:true}).first().click()
+  assert.equal(await page.locator("#sample article details").count(),7)
+ }
+ signed=false
+ await page.goto(base+"/interview/result/demo")
+ await page.waitForURL(base+"/")
  assert.deepEqual(errors,[])
  console.log("Project flow passed")
  }finally{await browser.close()}
