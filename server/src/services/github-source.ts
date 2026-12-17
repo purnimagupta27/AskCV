@@ -62,6 +62,8 @@ export async function readSources(project:Project, request:typeof fetch=fetch):P
       const data=await get<{content:string}>("git/blobs/"+file.sha);
       const text=Buffer.from(data.content,"base64").toString("utf8");
       if(text.includes("\0") || /BEGIN .*PRIVATE KEY/.test(text))continue;
+      if(text.split(/\r?\n/).some(line=>line.length>400) && !limitations.some(l=>l.includes("truncated")))
+        limitations.push("Long lines were truncated in this sample.");
       const lines=text.split(/\r?\n/).map(line=>
         /(?:secret|token|passw(?:or)?d|api[_-]?key|authorization|connectionstring)\s*['"]?\s*[:=]|(?:gh[pousr]_|github_pat_|sk-|gsk_|AKIA)[\w-]+|:\/\/[^/\s]+:[^/\s]+@|[\w+/=-]{48,}/i.test(line)
           ? "[redacted]" : redact(line).slice(0,400));

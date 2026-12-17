@@ -9,7 +9,8 @@ function EditProjects({run,busy,submit}:{run:Run;busy:boolean;submit:(items:Proj
   const [consent,setConsent]=useState(false);
   const needsCode=items.some(p=>p.mode==="code");
   function change(id:string,values:Partial<Project>){
-    setItems(items.map(p=>p.id===id?{...p,...values}:p));
+    const reset=values.name!==undefined || values.sources!==undefined;
+    setItems(items.map(p=>p.id===id?{...p,...values,...(reset?{keepEvidence:false}:{})}:p));
     if(values.sources || values.mode)setConsent(false);
   }
   const valid=items.length>0 && items.every(p=>p.name.trim() &&
@@ -21,10 +22,16 @@ function EditProjects({run,busy,submit}:{run:Run;busy:boolean;submit:(items:Proj
       <div className="cv-row"><h2>Project {i+1}</h2>
         <button onClick={()=>setItems(items.filter(x=>x.id!==p.id))}>Remove project</button></div>
       <label>Project name<input maxLength={150} value={p.name} onChange={e=>change(p.id,{name:e.target.value})}/></label>
+      {!!p.excerpts?.length && <details>
+        <summary>{p.keepEvidence===false?"Original evidence excluded":"Review resume evidence"}</summary>
+        {p.excerpts.map((e,n)=><p key={n}>{e}</p>)}
+        {p.keepEvidence===false?<p>Use the contribution field to add corrected context for this project.</p>:
+          <button onClick={()=>change(p.id,{keepEvidence:false})}>Exclude this evidence</button>}
+      </details>}
       <label>Your contribution (optional)<textarea maxLength={3000} value={p.contribution} onChange={e=>change(p.id,{contribution:e.target.value})}/></label>
       <label>Review method<select value={p.mode} onChange={e=>change(p.id,e.target.value==="code"?
         {mode:"code",sources:p.sources.length?p.sources:[{repo:"",folder:""}]}:{mode:"resume-only"})}>
-        <option value="resume-only">Resume only � no code review</option>
+        <option value="resume-only">Resume only ? no code review</option>
         <option value="code">Public GitHub code</option>
       </select></label>
       {p.mode==="code" && <>

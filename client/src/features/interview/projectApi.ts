@@ -10,7 +10,7 @@ export type ProjectReport={
   preparationPlan:{day:number;focus:string;tasks:string[];questionIds:string[];gapIds:string[];successCheck:string}[];
 };
 export type Project={
-  id:string;name:string;resumeRefs:string[];sources:Source[];mode:"code"|"resume-only";
+  id:string;name:string;excerpts?:string[];keepEvidence?:boolean;resumeRefs:string[];sources:Source[];mode:"code"|"resume-only";
   contribution:string;consent:boolean;status:"pending"|"running"|"failed"|"complete";error?:string;report?:ProjectReport;
 };
 export type Run={runId:string;confirmed:boolean;matchScore:number;projects:Project[];warnings:string[];

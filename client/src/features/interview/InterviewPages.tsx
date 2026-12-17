@@ -144,16 +144,16 @@ export function InterviewInput() {
                 <button type="button" disabled={busy} title="Replace resume" onClick={() => picker.current?.click()}>
                   {resume.name}
                 </button>
-                <button type="button" disabled={busy} aria-label="Remove resume" onClick={() => setResume(undefined)}>x</button>
+                <button type="button" disabled={busy} aria-label="Remove resume" onClick={() => setResume(undefined)}>×</button>
               </div>
             )}
             {(about || !editingJob) && (
               <>
                 <button type="button" disabled={busy} aria-pressed={editingJob} onClick={() => editDescription(true)}>
-                  Job description {job.trim() && "�"}
+                  Job description {job.trim() && "✓"}
                 </button>
                 <button type="button" disabled={busy} aria-pressed={!editingJob} onClick={() => editDescription(false)}>
-                  Self-description {about.trim() && "�"}
+                  Self-description {about.trim() && "✓"}
                 </button>
               </>
             )}
@@ -165,7 +165,7 @@ export function InterviewInput() {
                 <Menu.Positioner align="start" sideOffset={10}>
                   <Menu.Popup className="cv-menu" finalFocus={false}>
                     <Menu.Item onClick={() => picker.current?.click()}>
-                      Resume <small>PDF � up to 5 MB</small>
+                      Resume <small>PDF · up to 5 MB</small>
                     </Menu.Item>
                     <Menu.Item onClick={() => editDescription(false)}>Self-description <small>Optional</small></Menu.Item>
                     <Menu.Item onClick={() => editDescription(true)}>Job description</Menu.Item>
@@ -252,7 +252,7 @@ export function InterviewResult() {
         {report.preparationPlan.length === 0 && <p className="cv-muted">No preparation steps were generated.</p>}
         {report.preparationPlan.map(({ day, focus, tasks }, index) => (
           <details key={index}>
-            <summary>Day {day} � {focus}</summary>
+            <summary>Day {day} · {focus}</summary>
             <ul>{tasks.map((task, taskIndex) => <li key={taskIndex}>{task}</li>)}</ul>
           </details>
         ))}

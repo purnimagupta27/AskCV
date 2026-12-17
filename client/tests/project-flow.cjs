@@ -24,6 +24,7 @@ async function main(){
    const reply=(json,status=200)=>r.fulfill({json,status,headers:{"access-control-allow-origin":base,"access-control-allow-credentials":"true","access-control-allow-methods":"GET, POST, PUT, OPTIONS","access-control-allow-headers":"content-type"}})
    if(request.method()==="OPTIONS")return reply({})
    if(url.includes("/auth/"))return reply(signed?{user:{id:"1",email:"test@example.com",name:"Test"},session:{id:"1",userId:"1",expiresAt:"2099-01-01T00:00:00Z"}}:null)
+   if(url.endsWith("/generate"))return reply({id:"old",matchScore:71,technicalQuestions:[],behavioralQuestions:[],skillGaps:[],preparationPlan:[]},201)
    if(url.endsWith("/projects")){assert(request.postDataJSON().projects.every(p=>p.consent));run.confirmed=true}
    if(url.endsWith("/report")){
      const i=Number(url.split("/").at(-2))
@@ -80,6 +81,14 @@ async function main(){
   await page.locator("#sample").getByText("Prep plan",{exact:true}).first().click()
   assert.equal(await page.locator("#sample article details").count(),7)
  }
+ await page.goto(base+"/interview")
+ await page.getByLabel("Combined report").check()
+ assert(!await page.locator("main").evaluate(el=>/[\uFFFD\x18]/.test(el.textContent)))
+ await page.locator("input[type=file]").setInputFiles({name:"student.pdf",mimeType:"application/pdf",buffer:Buffer.from("%PDF-1.4 synthetic")})
+ await page.locator("textarea").fill("React developer")
+ await page.getByLabel("Generate interview report").click()
+ await page.waitForURL(base+"/interview/result")
+ await page.getByText("71",{exact:true}).waitFor()
  signed=false
  await page.goto(base+"/interview/result/demo")
  await page.waitForURL(base+"/")

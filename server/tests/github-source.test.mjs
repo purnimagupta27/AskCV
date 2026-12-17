@@ -23,3 +23,9 @@ test('source review checks approval, folder scope, immutable blobs and sensitive
  await assert.rejects(readSources(p,async()=>new Response('',{status:404})))
  await assert.rejects(readSources(p,async()=>new Response('',{status:429})),{status:429})
 })
+
+
+test('truncated source is disclosed',async()=>{
+ const [s]=await readSources({mode:'code',consent:true,sources:[{repo:'a/b',folder:''}]},async url=>Response.json(url.includes('commits?')?[{sha:'a'.repeat(40)}]:url.includes('trees')?{tree:[{type:'blob',path:'x.ts',sha:'a'.repeat(40),size:600,mode:'100644'}]}:{content:Buffer.from('x '.repeat(250)+'guard()').toString('base64')}))
+ assert(s.limitations.some(l=>l.includes('truncated')))
+})

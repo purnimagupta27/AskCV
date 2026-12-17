@@ -6,7 +6,7 @@ export type Entry=Project & {
   report?:ProjectReport; error?:string; attempt?:string; lease?:number;
 };
 export type Run={
-  id:string; owner:string; version:number; expires:number|null; confirmed:boolean;
+  target:string; id:string; owner:string; version:number; expires:number|null; confirmed:boolean;
   projects:Entry[]; requirements:Requirement[]; warnings:string[]; matchScore:number;
 };
 const schema=new mongoose.Schema({

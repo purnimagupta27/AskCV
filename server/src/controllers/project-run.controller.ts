@@ -22,7 +22,7 @@ function view(run:Run){
   return {runId:run.id,confirmed:run.confirmed,matchScore:run.matchScore,requirements:run.requirements,
     warnings:run.warnings,projects:run.projects.map(p=>({
       id:p.id,name:p.name,sources:p.sources,contribution:p.contribution,mode:p.mode,
-      resumeRefs:p.resumeRefs,consent:p.consent,report:p.report,error:p.error,
+      resumeRefs:p.resumeRefs,excerpts:run.confirmed?[]:p.excerpts,consent:p.consent,report:p.report,error:p.error,
       status:p.status==="running" && (p.lease??0)<Date.now()?"pending":p.status,
     }))};
 }
@@ -68,8 +68,9 @@ export function createProjectRunController(deps:Dependencies){
       return errorReply(res,422,"Check project names, repository paths and permission to review code.");
     run.projects=list.data.map(p=>{
       const original=run.projects.find(item=>item.id===p.id);
-      return {...p,id:original?.id??randomUUID(),resumeRefs:original?.resumeRefs??[],
-        excerpts:original?.excerpts??[],name:redact(p.name),contribution:redact(p.contribution),
+      const keep=original && p.keepEvidence!==false && original.name===p.name && (p.mode==="resume-only" || JSON.stringify(original.sources)===JSON.stringify(p.sources));
+      return {...p,id:original?.id??randomUUID(),resumeRefs:keep?original.resumeRefs:[],
+        excerpts:keep?original.excerpts:[],name:redact(p.name),contribution:redact(p.contribution),
         sources:p.mode==="code"?p.sources:[],consent:p.mode==="code",status:"pending"};
     });
     run.confirmed=true;
@@ -128,5 +129,5 @@ export function createProjectRunController(deps:Dependencies){
 export const projectRuns=createProjectRunController({store,async build(project,run){
   const snapshots=await readSources(project);
   const review=await reviewProject(project,snapshots,run.requirements);
-  return generateProjectReport(project,review,run.requirements);
+  return generateProjectReport(project,review,run.requirements,undefined,run.target);
 }});

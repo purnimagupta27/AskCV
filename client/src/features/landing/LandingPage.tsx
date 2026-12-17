@@ -18,7 +18,7 @@ const features = [
 const steps = [
   ["Upload your resume", "Choose a text-based PDF up to 5 MB. Include each project and what you contributed."],
   ["Describe your ideal job", "Paste a listing or describe the role, skills and responsibilities you want."],
-  ["Practice for the role", "Get a resume match score and practice questions. Separate reports for each project are coming soon."],
+  ["Practice for the role", "Get a resume match score and practice questions. Choose one combined report or review each project separately."],
 ];
 const practiceQuestions = [
   {
@@ -36,7 +36,7 @@ const practiceQuestions = [
 ];
 
 const faqs = [
-  ["Will every project get its own report?", "That's the plan. A resume with two projects will produce two reports, and three projects will produce three. Each will have 10 technical and 10 behavioral questions. Today, AskCV generates one combined report."],
+  ["Will every project get its own report?", "Choose Project reports to review each confirmed project separately. Each report has 10 technical and 10 behavioral questions. Choose Combined report for a single overview."],
   ["What kind of resume can I upload?", "Use a PDF up to 5 MB. Try selecting a line of text in the file. If you can't, export it from your document editor as a text-based PDF."],
   ["How much of the job description should I include?", "Include the role, responsibilities and required skills. If you have the job listing, paste those sections directly."],
   ["Do I need to write a self-description?", "It's optional. Use it to mention experience your resume leaves out, such as a project you're still building or a team you led."],
@@ -190,7 +190,7 @@ export default function LandingPage() {
 
         <section id="features" aria-labelledby="features-title">
           <h2 id="features-title">One project. One report.</h2>
-          <p className={styles.intro}>Coming soon &middot; 10 technical and 10 behavioral questions per project, with sample answers and seven days of practice.</p>
+          <p className={styles.intro}>Project preview &middot; 10 technical and 10 behavioral questions per project, with sample answers and seven days of practice.</p>
           <div className={styles.cards}>
             {features.map((feature, index) => (
               <a data-reveal="" key={feature.title} className={feature.color} href="#sample" onClick={() => setChapter(feature.chapter)}>

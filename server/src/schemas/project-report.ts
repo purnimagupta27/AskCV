@@ -4,7 +4,7 @@ const text = z.string().trim().min(1).max(3000);
 const refs = z.array(text);
 export const sourceSchema = z.object({ repo: text, folder: z.string().max(300) });
 export const projectSchema = z.object({
-  id: text, name: text.max(150), resumeRefs: refs, contribution: z.string().max(3000),
+  keepEvidence:z.boolean().optional(), id: text, name: text.max(150), resumeRefs: refs, contribution: z.string().max(3000),
   mode: z.enum(["code","resume-only"]), sources: z.array(sourceSchema).max(8), consent: z.boolean(),
 });
 export const requirementSchema = z.object({id:text, quote:text, required:z.boolean()});
