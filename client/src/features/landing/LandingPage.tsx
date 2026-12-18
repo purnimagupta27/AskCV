@@ -205,7 +205,7 @@ export default function LandingPage() {
 
         <section id="sample" className={styles.sample} tabIndex={-1} aria-labelledby="sample-title">
           <div>
-            <small>Fictional resume &middot; 2 projects</small>
+            <small>Sample resume &middot; 2 projects</small>
             <h2 id="sample-title">Frontend developer intern</h2>
             <div className={styles.options} role="group" aria-label="Sample resume projects">
               {projects.map(item => (
@@ -215,7 +215,7 @@ export default function LandingPage() {
                 }}>{item.name}</button>
               ))}
             </div>
-            <p><b>Sample job description</b><br />Build React interfaces, integrate APIs and test accessible forms and error states.</p>
+            <p><b>Sample job description</b><br />I'm looking for a Frontend or Full-Stack Developer internship where I can work on real-world projects, build responsive web applications, improve my technical skills, and gain hands-on experience with modern technologies like React, TypeScript, and Node.js.</p>
             <p><b>From the resume</b><br />{project.summary}</p>
             <p>Sample resume match <strong>82 / 100</strong></p>
             <meter data-reveal="" min="0" max="100" value="82" aria-label="Sample resume match" />
