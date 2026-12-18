@@ -1,4 +1,3 @@
-import { discoverRun } from "./projectApi";
 import { Menu } from "@base-ui/react/menu";
 import { useRef, useState, type FormEvent } from "react";
 import { Link, Navigate, Outlet, useLocation, useNavigate } from "react-router";
@@ -8,13 +7,17 @@ import { SignOutButton } from "../auth/components/SignOutButton";
 import "./interview.css";
 
 type Question = { question: string; intention: string; answer: string };
-type Report = {
-  id: string;
-  matchScore: number;
+type Practice = {
   technicalQuestions: Question[];
   behavioralQuestions: Question[];
   skillGaps: { skill: string; severity: "low" | "medium" | "high" }[];
   preparationPlan: { day: number; focus: string; tasks: string[] }[];
+};
+
+type Report = Practice & {
+  id: string;
+  matchScore: number;
+  projects: (Practice & { name: string })[];
 };
 
 export function InterviewLayout() {
@@ -46,7 +49,6 @@ export function InterviewInput() {
   const { user } = useAppSelector((state) => state.auth);
   const picker = useRef<HTMLInputElement>(null);
   const editor = useRef<HTMLTextAreaElement>(null);
-  const [byProject, setByProject] = useState(true);
   const [resume, setResume] = useState<File>();
   const [job, setJob] = useState("");
   const [about, setAbout] = useState("");
@@ -89,11 +91,6 @@ export function InterviewInput() {
     setError("");
     setBusy(true);
     try {
-      if (byProject) {
-        const run = await discoverRun(data);
-        navigate("/interview/result/" + run.runId);
-        return;
-      }
       const response = await fetch(`${API_URL}/api/interview/generate`, {
         method: "POST",
         credentials: "include",
@@ -112,8 +109,7 @@ export function InterviewInput() {
       }
       const report: Report = await response.json();
       navigate("/interview/result", { state: { report, owner: user?.id } });
-    } catch (failure) {
-      if (byProject && failure instanceof Error) return setError(failure.message);
+    } catch {
       setError("We couldn't connect to AskCV. Check your connection and try again.");
     } finally {
       setBusy(false);
@@ -124,13 +120,9 @@ export function InterviewInput() {
     <main className="cv-shell cv-input">
       <section className="cv-intro">
         <h1>Prepare for your <em>next interview.</em></h1>
-        <p>Add your resume and job description. You can also include a self-description.</p>
+        <p>Add your resume and job description. We'll include each project we find in one report. A self-description is optional.</p>
       </section>
       <form onSubmit={submit} aria-busy={busy}>
-        <div className="cv-mode">
-          <label><input type="radio" checked={byProject} disabled={busy} onChange={()=>setByProject(true)} /> Project reports</label>
-          <label><input type="radio" checked={!byProject} disabled={busy} onChange={()=>setByProject(false)} /> Combined report</label>
-        </div>
         <div className="cv-composer">
           <input hidden ref={picker} type="file" accept=".pdf,application/pdf"
             onChange={(event) => {
@@ -193,7 +185,7 @@ export function InterviewInput() {
           </div>
         </div>
         {error && <p className="auth-error" role="alert">{error}</p>}
-        {busy && <p className="cv-muted" role="status">{byProject ? "Finding projects in your resume…" : "Preparing your report…"}</p>}
+        {busy && <p className="cv-muted" role="status">Preparing your combined report and project questions...</p>}
       </form>
     </main>
   );
@@ -239,6 +231,28 @@ export function InterviewResult() {
         <p><strong>{report.matchScore}</strong> / 100</p>
         <meter aria-label="Resume match score" min={0} max={100} value={report.matchScore} />
       </section>
+      {report.projects?.length ? (
+        <section className="cv-projects">
+          <h2>{report.projects.length} {report.projects.length === 1 ? "project" : "projects"} found</h2>
+          {report.projects.map(project => (
+            <details key={project.name}>
+              <summary>{project.name}</summary>
+              <div className="cv-results">
+                <PracticeSections report={project} />
+              </div>
+            </details>
+          ))}
+        </section>
+      ) : <p className="cv-muted cv-projects">No projects detected. Your practice questions cover the full resume.</p>}
+      <h2 className="cv-overview">Overall interview preparation</h2>
+      <PracticeSections report={report} />
+    </main>
+  );
+}
+
+function PracticeSections({ report }: { report: Practice }) {
+  return (
+    <>
       <Questions title="Technical questions" items={report.technicalQuestions} />
       <Questions title="Behavioral questions" items={report.behavioralQuestions} />
       <section className="cv-card">
@@ -257,6 +271,6 @@ export function InterviewResult() {
           </details>
         ))}
       </section>
-    </main>
+    </>
   );
 }

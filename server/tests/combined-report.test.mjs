@@ -7,7 +7,7 @@ const rows = (kind, length) => Array.from({ length }, (_, i) => ({
   question: kind + " " + i, intention: "Reason", answer: "Example",
 }));
 const report = (t, b) => ({
-  matchScore: 70, technicalQuestions: rows("Technical", t),
+  projects: [], matchScore: 70, technicalQuestions: rows("Technical", t),
   behavioralQuestions: rows("Behavioral", b), skillGaps: [], preparationPlan: [],
 });
 
@@ -32,4 +32,29 @@ test("combined report rejects partial, extra, blank or repeated questions after 
     }), /Invalid interview_report response/);
     assert.equal(calls, 2);
   }
+});
+
+test("one combined report groups repeated mentions and covers each detected project", async () => {
+  const names = [];
+  const result = await generateInterviewReport({ ...input, resume: "Planner React API Weather" },
+    async (kind, prompt, data) => {
+      if (kind === "interview_report") return JSON.stringify({ ...report(10, 10), projects: [
+        { name: "Planner", excerpts: ["Planner React"] },
+        { name: "planner", excerpts: ["API"] },
+        { name: "Weather", excerpts: ["Weather"] },
+      ] });
+      names.push(data.name);
+      assert.deepEqual(data.excerpts, data.name === "Planner" ? ["Planner React", "API"] : ["Weather"]);
+      return JSON.stringify({ ...report(10, 10), preparationPlan: Array.from({ length: 7 },
+        (_, i) => ({ day: i + 1, focus: data.name, tasks: ["Practice"] })) });
+    });
+  assert.deepEqual(names, ["Planner", "Weather"]);
+  assert.deepEqual(result.projects.map(p => p.name), names);
+  assert.equal(result.projects[1].preparationPlan[0].focus, "Weather");
+});
+
+test("unsupported resume quotes never generate a project section", async () => {
+  await assert.rejects(generateInterviewReport(input, async () =>
+    JSON.stringify({ ...report(10, 10), projects: [{ name: "Fake", excerpts: ["missing"] }] })
+  ), /Invalid interview_report/);
 });

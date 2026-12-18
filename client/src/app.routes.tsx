@@ -1,4 +1,3 @@
-import { ProjectReview } from "./features/interview/ProjectReview";
 import { createBrowserRouter, Navigate } from "react-router";
 import LandingPage from "./features/landing/LandingPage";
 import { InterviewInput, InterviewLayout, InterviewResult } from "./features/interview/InterviewPages";
@@ -10,7 +9,6 @@ export const router = createBrowserRouter([
     element: <InterviewLayout />,
     children: [
       { index: true, element: <InterviewInput /> },
-      { path: "result/:runId", element: <ProjectReview /> },
       { path: "result", element: <InterviewResult /> },
     ],
   },

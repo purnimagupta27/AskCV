@@ -62,6 +62,14 @@ const preparationPlanSchema = new mongoose.Schema({
 
 
 const interviewReportSchema = new mongoose.Schema({
+    projects: [{
+        _id: false,
+        name: { type: String, required: true },
+        technicalQuestions: [technicalQuestionSchema],
+        behavioralQuestions: [behavioralQuestionSchema],
+        skillGaps: [skillGapSchema],
+        preparationPlan: [preparationPlanSchema],
+    }],
     jobDescription: {
         type: String,
         required: [true, 'Job description is required']

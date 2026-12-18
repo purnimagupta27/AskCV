@@ -18,7 +18,7 @@ const features = [
 const steps = [
   ["Upload your resume", "Choose a text-based PDF up to 5 MB. Include each project and what you contributed."],
   ["Describe your ideal job", "Paste a listing or describe the role, skills and responsibilities you want."],
-  ["Practice for the role", "Get a resume match score and practice questions. Choose one combined report or review each project separately."],
+  ["Practice for the role", "Get a resume match score and practice questions. Explore each project in one combined report."],
 ];
 const practiceQuestions = [
   {
@@ -36,7 +36,7 @@ const practiceQuestions = [
 ];
 
 const faqs = [
-  ["Will every project get its own report?", "Choose Project reports to review each confirmed project separately. Each report has 10 technical and 10 behavioral questions. Choose Combined report for a single overview."],
+  ["How does AskCV cover my projects?", "AskCV finds projects in your resume automatically. Your combined report includes a section for each one with 10 technical questions, 10 behavioral questions, skill gaps and a seven-day practice plan."],
   ["What kind of resume can I upload?", "Use a PDF up to 5 MB. Try selecting a line of text in the file. If you can't, export it from your document editor as a text-based PDF."],
   ["How much of the job description should I include?", "Include the role, responsibilities and required skills. If you have the job listing, paste those sections directly."],
   ["Do I need to write a self-description?", "It's optional. Use it to mention experience your resume leaves out, such as a project you're still building or a team you led."],
@@ -189,7 +189,7 @@ export default function LandingPage() {
         </section>
 
         <section id="features" aria-labelledby="features-title">
-          <h2 id="features-title">One project. One report.</h2>
+          <h2 id="features-title">All your projects. One report.</h2>
           <p className={styles.intro}>Project preview &middot; 10 technical and 10 behavioral questions per project, with sample answers and seven days of practice.</p>
           <div className={styles.cards}>
             {features.map((feature, index) => (
@@ -220,7 +220,7 @@ export default function LandingPage() {
             <p>Sample resume match <strong>82 / 100</strong></p>
             <meter data-reveal="" min="0" max="100" value="82" aria-label="Sample resume match" />
           </div>
-          <div className={styles.story} ref={story} tabIndex={-1} aria-label="Sample project report" role="region">
+          <div className={styles.story} ref={story} tabIndex={-1} aria-label="Sample project section" role="region">
             <div className={styles.progress} aria-hidden="true">
               {chapters.map((name, i) => <span key={name} data-active={i <= chapter} />)}
             </div>

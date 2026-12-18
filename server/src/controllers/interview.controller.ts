@@ -52,7 +52,7 @@ export function createGenerateInterviewController(services: {
     try {
         report = await services.generate({ resume: resumeText, selfDescription, jobDescription });
     } catch {
-        res.status(502).json({ message: "We couldn't generate all 20 interview questions. Please try again." });
+        res.status(502).json({ message: "We couldn't finish your combined report. Please try again." });
         return;
     }
 
