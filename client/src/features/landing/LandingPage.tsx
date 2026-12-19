@@ -36,7 +36,7 @@ const practiceQuestions = [
 ];
 
 const faqs = [
-  ["How does AskCV cover my projects?", "AskCV finds projects in your resume automatically. Your combined report includes a section for each one with 10 technical questions, 10 behavioral questions, skill gaps and a seven-day practice plan."],
+  ["How does AskCV cover my projects?", "AskCV finds projects in your resume automatically. Open a project in your report to generate 10 technical questions, 10 behavioral questions and a seven-day plan tailored to your skill gaps. Reopen it to see your saved practice."],
   ["What kind of resume can I upload?", "Use a PDF up to 5 MB. Try selecting a line of text in the file. If you can't, export it from your document editor as a text-based PDF."],
   ["How much of the job description should I include?", "Include the role, responsibilities and required skills. If you have the job listing, paste those sections directly."],
   ["Do I need to write a self-description?", "It's optional. Use it to mention experience your resume leaves out, such as a project you're still building or a team you led."],

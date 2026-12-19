@@ -1,5 +1,5 @@
 import { Menu } from "@base-ui/react/menu";
-import { useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, Navigate, Outlet, useLocation, useNavigate } from "react-router";
 import { API_URL, authClient } from "../../lib/auth-client";
 import { useAppSelector } from "../../utils/auth-store";
@@ -26,11 +26,12 @@ type Practice = {
   preparationPlan: { day: number; focus: string; tasks: string[] }[];
 };
 
+type Project = { projectId: string; name: string } | (Practice & { name: string });
 type Report = Practice & {
   skillAnalysis: SkillAnalysis;
   id: string;
   matchScore: number;
-  projects: (Practice & { name: string })[];
+  projects: Project[];
 };
 
 export function InterviewLayout() {
@@ -198,7 +199,7 @@ export function InterviewInput() {
           </div>
         </div>
         {error && <p className="auth-error" role="alert">{error}</p>}
-        {busy && <p className="cv-muted" role="status">Preparing your combined report and project questions...</p>}
+        {busy && <p className="cv-muted" role="status">Preparing your overview and finding projects...</p>}
       </form>
     </main>
   );
@@ -247,19 +248,79 @@ export function InterviewResult() {
       {report.projects?.length ? (
         <section className="cv-projects">
           <h2>{report.projects.length} {report.projects.length === 1 ? "project" : "projects"} found</h2>
+          {report.projects.some(p => "projectId" in p) && (
+            <p className="cv-muted">Open a project to generate its questions and seven-day plan. Your practice is saved in this report.</p>
+          )}
           {report.projects.map(project => (
-            <details key={project.name}>
-              <summary>{project.name}</summary>
-              <div className="cv-results">
-                <PracticeSections report={project} analysis={report.skillAnalysis} />
-              </div>
-            </details>
+            <ProjectPractice key={report.id + ":" + project.name} project={project}
+              reportId={report.id} analysis={report.skillAnalysis} />
           ))}
         </section>
       ) : <p className="cv-muted cv-projects">No projects detected. Your practice questions cover the full resume.</p>}
       <h2 className="cv-overview">Overall interview preparation</h2>
       <PracticeSections report={report} analysis={report.skillAnalysis} />
     </main>
+  );
+}
+
+function ProjectPractice({ project, reportId, analysis }: {
+  project: Project; reportId: string; analysis: SkillAnalysis;
+}) {
+  // Older history entries already contain the full practice section.
+  const [practice, setPractice] = useState<Practice | null>("technicalQuestions" in project ? project : null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const active = useRef<AbortController | null>(null);
+  useEffect(() => () => active.current?.abort(), []);
+
+  async function load() {
+    if (practice || active.current || !("projectId" in project)) return;
+    const controller = new AbortController();
+    active.current = controller;
+    setBusy(true);
+    setError("");
+    try {
+      const url = `${API_URL}/api/interview/${encodeURIComponent(reportId)}/projects/${encodeURIComponent(project.projectId)}/practice`;
+      for (let checks = 0; checks < 60 && !controller.signal.aborted; checks++) {
+        const response = await fetch(url, {
+          method: "POST", credentials: "include", signal: controller.signal,
+        });
+        if (response.status === 202) {
+          // Another tab has already started this project.
+          await new Promise(resolve => setTimeout(resolve, 3000));
+          continue;
+        }
+        const body = await response.json().catch(() => null);
+        if (!response.ok || !body?.technicalQuestions) {
+          setError(body?.message || "Couldn't load this project. Please try again.");
+          return;
+        }
+        setPractice(body);
+        return;
+      }
+      if (!controller.signal.aborted) setError("This project is still being prepared. Check again shortly.");
+    } catch {
+      if (!controller.signal.aborted) setError("Couldn't connect to AskCV. Please try again.");
+    } finally {
+      active.current = null;
+      if (!controller.signal.aborted) setBusy(false);
+    }
+  }
+
+  return (
+    <details onToggle={event => {
+      if (event.target === event.currentTarget && event.currentTarget.open && !error) void load();
+    }}>
+      <summary>{project.name}</summary>
+      {busy && <p role="status" className="cv-muted">Preparing {project.name} practice. You can read the overview while you wait.</p>}
+      {error && <div role="alert">
+        <p className="auth-error">{error}</p>
+        <button className="cv-button" type="button" onClick={() => void load()}>Retry {project.name}</button>
+      </div>}
+      {practice && <div className="cv-results">
+        <PracticeSections report={practice} analysis={analysis} />
+      </div>}
+    </details>
   );
 }
 
