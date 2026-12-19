@@ -7,10 +7,14 @@ import styles from "./LandingPage.module.css";
 
 import { projects } from "./sampleProjects";
 
+const technical = projects.flatMap(item => item.technical);
+const behavioral = projects.flatMap(item => item.behavioral);
+const plan = projects.flatMap(item => item.plan);
+
 const chapters = ["Technical", "Behavioral", "Skill gaps", "Prep plan"];
 const features = [
   { title: "Technical questions", detail: "Explain how you built a feature, what broke and how you checked your fix.", color: styles.mint, chapter: 0 },
-  { title: "Behavioral questions", detail: "Use real decisions from the same project to talk about feedback and teamwork.", color: styles.black, chapter: 1 },
+  { title: "Behavioral questions", detail: "Use real decisions from your projects to talk about feedback and teamwork.", color: styles.black, chapter: 1 },
   { title: "Skill gap analysis", detail: "Compare your project with the role and see what to practice next.", color: styles.lavender, chapter: 2 },
   { title: "Daily prep plan", detail: "Practice one skill each day with a specific task and a way to check your work.", color: styles.lime, chapter: 3 },
 ];
@@ -18,7 +22,7 @@ const features = [
 const steps = [
   ["Upload your resume", "Choose a text-based PDF up to 5 MB. Include each project and what you contributed."],
   ["Describe your ideal job", "Paste a listing or describe the role, skills and responsibilities you want."],
-  ["Practice for the role", "Get a resume match score and practice questions. Explore each project in one combined report."],
+  ["Practice for the role", "Get a resume match score and practice questions. Check skill gaps across your resume or by project."],
 ];
 const practiceQuestions = [
   {
@@ -36,7 +40,7 @@ const practiceQuestions = [
 ];
 
 const faqs = [
-  ["How does AskCV cover my projects?", "AskCV finds projects in your resume automatically. Open a project in your report to generate 10 technical questions, 10 behavioral questions and a seven-day plan tailored to your skill gaps. Reopen it to see your saved practice."],
+  ["How does AskCV cover my projects?", "AskCV finds projects in your resume and shows skill gaps for each one. You get one set of 10 technical and 10 behavioral questions with answers, plus a shared seven-day plan."],
   ["What kind of resume can I upload?", "Use a PDF up to 5 MB. Try selecting a line of text in the file. If you can't, export it from your document editor as a text-based PDF."],
   ["How much of the job description should I include?", "Include the role, responsibilities and required skills. If you have the job listing, paste those sections directly."],
   ["Do I need to write a self-description?", "It's optional. Use it to mention experience your resume leaves out, such as a project you're still building or a team you led."],
@@ -136,7 +140,7 @@ export default function LandingPage() {
   );
   const [project, setProject] = useState(projects[0]);
   const [chapter, setChapter] = useState(0);
-  const topic = chapter === 0 ? project.technical : chapter === 1 ? project.behavioral : null;
+  const topic = chapter === 0 ? technical : chapter === 1 ? behavioral : null;
   const last = chapter === chapters.length - 1;
   const story = useRef<HTMLDivElement>(null);
 
@@ -190,7 +194,7 @@ export default function LandingPage() {
 
         <section id="features" aria-labelledby="features-title">
           <h2 id="features-title">All your projects. One report.</h2>
-          <p className={styles.intro}>Project preview &middot; 10 technical and 10 behavioral questions per project, with sample answers and seven days of practice.</p>
+          <p className={styles.intro}>Practice 10 technical and 10 behavioral questions across both projects. Explore skill gaps by project and follow one seven-day plan.</p>
           <div className={styles.cards}>
             {features.map((feature, index) => (
               <a data-reveal="" key={feature.title} className={feature.color} href="#sample" onClick={() => setChapter(feature.chapter)}>
@@ -207,20 +211,12 @@ export default function LandingPage() {
           <div>
             <small>Sample resume &middot; 2 projects</small>
             <h2 id="sample-title">Frontend developer intern</h2>
-            <div className={styles.options} role="group" aria-label="Sample resume projects">
-              {projects.map(item => (
-                <button key={item.name} aria-pressed={item === project} onClick={() => {
-                  setProject(item);
-                  setChapter(0);
-                }}>{item.name}</button>
-              ))}
-            </div>
             <p><b>Sample job description</b><br />I'm looking for a Frontend or Full-Stack Developer internship where I can work on real-world projects, build responsive web applications, improve my technical skills, and gain hands-on experience with modern technologies like React, TypeScript, and Node.js.</p>
-            <p><b>From the resume</b><br />{project.summary}</p>
+            {projects.map(item => <p key={item.name}><b>{item.name}</b><br />{item.summary}</p>)}
             <p>Sample resume match <strong>82 / 100</strong></p>
             <meter data-reveal="" min="0" max="100" value="82" aria-label="Sample resume match" />
           </div>
-          <div className={styles.story} ref={story} tabIndex={-1} aria-label="Sample project section" role="region">
+          <div className={styles.story} ref={story} tabIndex={-1} aria-label="Sample report section" role="region">
             <div className={styles.progress} aria-hidden="true">
               {chapters.map((name, i) => <span key={name} data-active={i <= chapter} />)}
             </div>
@@ -230,8 +226,8 @@ export default function LandingPage() {
               ))}
             </div>
             <article>
-              <div key={project.name + chapter}>
-                <small aria-live="polite">{project.name} &middot; {chapter + 1} / {chapters.length} &middot; {chapters[chapter]}</small>
+              <div key={chapter}>
+                <small aria-live="polite">Sample report &middot; {chapter + 1} / {chapters.length} &middot; {chapters[chapter]}</small>
                 {topic && (
                   <>
                     <h3>{chapters[chapter]} questions</h3>
@@ -251,6 +247,13 @@ export default function LandingPage() {
                 {chapter === 2 && (
                   <>
                     <h3>Skills to demonstrate</h3>
+                    <div className={styles.options} role="group" aria-label="Sample skill gaps by project">
+                      {projects.map(item => (
+                        <button key={item.name} aria-pressed={item === project} onClick={() => setProject(item)}>
+                          {item.name}
+                        </button>
+                      ))}
+                    </div>
                     <p>These are gaps in the sample resume. If you already have the skill, add a specific example of how you used it.</p>
                     {project.gaps.map(gap => (
                       <div className={styles.gap} key={gap.skill}>
@@ -264,9 +267,9 @@ export default function LandingPage() {
                 )}
                 {chapter === 3 && (
                   <>
-                    <h3>Your {project.plan.length}-day practice plan</h3>
-                    <p>Spend 30 minutes a day on the {project.name.toLowerCase()}. Finish each session by explaining your change aloud.</p>
-                    {project.plan.map((gap, day) => (
+                    <h3>Your {plan.length}-day practice plan</h3>
+                    <p>Spend 30 minutes a day practicing across both projects. Finish each session by explaining your change aloud.</p>
+                    {plan.map((gap, day) => (
                       <div key={gap.skill} className={styles.gap}>
                         <h4>Day {day + 1} &middot; {gap.skill}</h4>
                         <p>{gap.task}</p>

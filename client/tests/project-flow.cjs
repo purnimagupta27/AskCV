@@ -19,8 +19,9 @@ async function main() {
     });
     await page.route("https://fonts.googleapis.com/**", (r) => r.abort());
     let calls = 0;
-    const opened = [];
-    const projects = [{ name: "Planner", projectId: "planner" }, { name: "Weather app", projectId: "weather" }];
+    const gap = { skill: "Testing", severity: "high", action: "Write a component test." };
+    const projects = [{ name: "Planner", skillGaps: [gap] }, { name: "Weather app", skillGaps: [] }];
+    const extraRequests = [];
     const signed = true;
     const errors = [];
     page.on("pageerror", (e) => errors.push(e.message));
@@ -48,7 +49,7 @@ async function main() {
               }
             : null,
         );
-      if (url.endsWith("/generate") || url.endsWith("/practice")) {
+      if (url.endsWith("/generate")) {
         const questions = (kind) => Array.from({ length: 10 }, (_, i) => ({
           question: kind + " question " + (i + 1), intention: "Reason", answer: "Example",
         }));
@@ -57,19 +58,11 @@ async function main() {
           behavioralQuestions: questions("Behavioral"),
           skillGaps: [], preparationPlan: [],
         };
-        if (url.endsWith("/generate")) {
-          calls++;
-          return reply({ id: "combined", matchScore: 71, ...practice, projects }, 201);
-        }
-        const selected = projects.find(p => url === "/api/interview/combined/projects/" + p.projectId + "/practice");
-        assert.ok(selected);
-        assert.equal(request.method(), "POST");
-        opened.push(selected.name);
-        if (selected.projectId === "weather" && opened.length === 2) {
-          return reply({ message: "Try again shortly." }, 429);
-        }
-        return reply({ ...practice, technicalQuestions: questions(selected.name) });
+        calls++;
+        return reply({ id: "combined", matchScore: 71, ...practice, skillAnalysis: "complete",
+          skillGaps: [gap, { skill: "SQL", severity: "low" }], projects }, 201);
       }
+      extraRequests.push(url);
       return reply({}, 404);
     });
     await page.goto(base + "/interview");
@@ -84,22 +77,19 @@ async function main() {
       });
     await page.locator("textarea").fill("React developer");
     await page.getByLabel("Generate interview report").click();
-    await page.getByText("2 projects found").waitFor();
-    await page.getByText("Technical question 1", { exact: true }).waitFor();
-    assert.deepEqual(opened, []);
-    for (const name of ["Planner", "Weather app"]) {
-      const summary = page.getByText(name, { exact: true });
-      await summary.click();
-      if (name === "Weather app") {
-        await page.getByText("Try again shortly.").waitFor();
-        await page.getByRole("button", { name: "Retry Weather app" }).click();
-      }
-      await page.getByText(name + " question 1", { exact: true }).click();
-      await summary.click();
-      await summary.click();
-      await page.getByText(name + " question 1", { exact: true }).waitFor();
-    }
-    assert.deepEqual(opened, ["Planner", "Weather app", "Weather app"]);
+    const filter = page.getByLabel("Skill gaps for");
+    await filter.waitFor();
+    assert.equal(await page.locator(".cv-gap").count(), 2);
+    await filter.selectOption("Planner");
+    assert.equal(await page.locator(".cv-gap").count(), 1);
+    await page.locator(".cv-gap summary").click();
+    await page.getByText(gap.action, { exact: false }).waitFor();
+    await filter.selectOption("Weather app");
+    await page.getByText(/No relevant gaps/).waitFor();
+    await filter.selectOption({ label: "Full resume" });
+    assert.equal(await page.locator(".cv-gap").count(), 2);
+    assert.equal(await page.locator(".cv-results .cv-card > details:not(.cv-gap)").count(), 20);
+    assert.deepEqual(extraRequests, []);
     assert.equal(calls, 1);
     assert.deepEqual(errors, []);
   } finally {

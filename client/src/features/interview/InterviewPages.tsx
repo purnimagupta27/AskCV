@@ -1,5 +1,5 @@
 import { Menu } from "@base-ui/react/menu";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { Link, Navigate, Outlet, useLocation, useNavigate } from "react-router";
 import { API_URL, authClient } from "../../lib/auth-client";
 import { useAppSelector } from "../../utils/auth-store";
@@ -26,7 +26,7 @@ type Practice = {
   preparationPlan: { day: number; focus: string; tasks: string[] }[];
 };
 
-type Project = { projectId: string; name: string } | (Practice & { name: string });
+type Project = { name: string; skillGaps: SkillGap[] };
 type Report = Practice & {
   skillAnalysis: SkillAnalysis;
   id: string;
@@ -134,7 +134,7 @@ export function InterviewInput() {
     <main className="cv-shell cv-input">
       <section className="cv-intro">
         <h1>Prepare for your <em>next interview.</em></h1>
-        <p>Add your resume and job description. We'll include each project we find in one report. A self-description is optional.</p>
+        <p>Add your resume and job description. Get one set of interview questions and skill gaps by project. A self-description is optional.</p>
       </section>
       <form onSubmit={submit} aria-busy={busy}>
         <div className="cv-composer">
@@ -199,7 +199,7 @@ export function InterviewInput() {
           </div>
         </div>
         {error && <p className="auth-error" role="alert">{error}</p>}
-        {busy && <p className="cv-muted" role="status">Preparing your overview and finding projects...</p>}
+        {busy && <p className="cv-muted" role="status">Preparing your questions and checking skill gaps...</p>}
       </form>
     </main>
   );
@@ -245,82 +245,8 @@ export function InterviewResult() {
         <p><strong>{report.matchScore}</strong> / 100</p>
         <meter aria-label="Resume match score" min={0} max={100} value={report.matchScore} />
       </section>
-      {report.projects?.length ? (
-        <section className="cv-projects">
-          <h2>{report.projects.length} {report.projects.length === 1 ? "project" : "projects"} found</h2>
-          {report.projects.some(p => "projectId" in p) && (
-            <p className="cv-muted">Open a project to generate its questions and seven-day plan. Your practice is saved in this report.</p>
-          )}
-          {report.projects.map(project => (
-            <ProjectPractice key={report.id + ":" + project.name} project={project}
-              reportId={report.id} analysis={report.skillAnalysis} />
-          ))}
-        </section>
-      ) : <p className="cv-muted cv-projects">No projects detected. Your practice questions cover the full resume.</p>}
-      <h2 className="cv-overview">Overall interview preparation</h2>
-      <PracticeSections report={report} analysis={report.skillAnalysis} />
+      <PracticeSections key={report.id} report={report} />
     </main>
-  );
-}
-
-function ProjectPractice({ project, reportId, analysis }: {
-  project: Project; reportId: string; analysis: SkillAnalysis;
-}) {
-  // Older history entries already contain the full practice section.
-  const [practice, setPractice] = useState<Practice | null>("technicalQuestions" in project ? project : null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const active = useRef<AbortController | null>(null);
-  useEffect(() => () => active.current?.abort(), []);
-
-  async function load() {
-    if (practice || active.current || !("projectId" in project)) return;
-    const controller = new AbortController();
-    active.current = controller;
-    setBusy(true);
-    setError("");
-    try {
-      const url = `${API_URL}/api/interview/${encodeURIComponent(reportId)}/projects/${encodeURIComponent(project.projectId)}/practice`;
-      for (let checks = 0; checks < 60 && !controller.signal.aborted; checks++) {
-        const response = await fetch(url, {
-          method: "POST", credentials: "include", signal: controller.signal,
-        });
-        if (response.status === 202) {
-          // Another tab has already started this project.
-          await new Promise(resolve => setTimeout(resolve, 3000));
-          continue;
-        }
-        const body = await response.json().catch(() => null);
-        if (!response.ok || !body?.technicalQuestions) {
-          setError(body?.message || "Couldn't load this project. Please try again.");
-          return;
-        }
-        setPractice(body);
-        return;
-      }
-      if (!controller.signal.aborted) setError("This project is still being prepared. Check again shortly.");
-    } catch {
-      if (!controller.signal.aborted) setError("Couldn't connect to AskCV. Please try again.");
-    } finally {
-      active.current = null;
-      if (!controller.signal.aborted) setBusy(false);
-    }
-  }
-
-  return (
-    <details onToggle={event => {
-      if (event.target === event.currentTarget && event.currentTarget.open && !error) void load();
-    }}>
-      <summary>{project.name}</summary>
-      {busy && <p role="status" className="cv-muted">Preparing {project.name} practice. You can read the overview while you wait.</p>}
-      {error && <div role="alert">
-        <p className="auth-error">{error}</p>
-        <button className="cv-button" type="button" onClick={() => void load()}>Retry {project.name}</button>
-      </div>}
-      {practice && <div className="cv-results">
-        <PracticeSections report={practice} analysis={analysis} />
-      </div>}
-    </details>
   );
 }
 
@@ -348,14 +274,24 @@ function SkillGaps({ gaps, analysis }: { gaps: SkillGap[]; analysis: SkillAnalys
   );
 }
 
-function PracticeSections({ report, analysis }: { report: Practice; analysis: SkillAnalysis }) {
+function PracticeSections({ report }: { report: Report }) {
+  const [scope, setScope] = useState("");
+  const projects = report.projects?.filter(project => Array.isArray(project.skillGaps)) ?? [];
+  const selected = projects.find(project => project.name === scope);
   return (
     <>
-      <Questions title="Technical questions" items={report.technicalQuestions} />
-      <Questions title="Behavioral questions" items={report.behavioralQuestions} />
       <section className="cv-card">
         <h2>Skill gaps</h2>
-        <SkillGaps gaps={report.skillGaps} analysis={analysis} />
+        {projects.length > 0 && report.skillAnalysis === "complete" && (
+          <select className="cv-gap-filter" aria-label="Skill gaps for" value={scope}
+            onChange={event => setScope(event.target.value)}>
+            <option value="">Full resume</option>
+            {projects.map(project => <option key={project.name} value={project.name}>{project.name}</option>)}
+          </select>
+        )}
+        <div aria-live="polite">
+          <SkillGaps key={scope} gaps={selected?.skillGaps ?? report.skillGaps} analysis={report.skillAnalysis} />
+        </div>
       </section>
       <section className="cv-card">
         <h2>Preparation plan</h2>
@@ -367,6 +303,8 @@ function PracticeSections({ report, analysis }: { report: Practice; analysis: Sk
           </details>
         ))}
       </section>
+      <Questions title="Technical questions" items={report.technicalQuestions} />
+      <Questions title="Behavioral questions" items={report.behavioralQuestions} />
     </>
   );
 }
