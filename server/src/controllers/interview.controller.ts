@@ -1,8 +1,6 @@
 import type { Request, Response } from "express";
-import { randomUUID } from "node:crypto";
-import { z } from "zod";
 import { readResumeInput, InputError } from "../services/resume-input.js";
-import { generateInterviewReport, generateProjectPractice } from "../services/ai.service.js";
+import { generateInterviewReport } from "../services/ai.service.js";
 import { validateInterviewInput } from "../services/interview-validation.service.js";
 import { InterviewReport } from "../models/interview.model.js";
 import type { AuthLocals } from "../types/auth.js";
@@ -12,8 +10,7 @@ function reportFailure(res: Response<unknown, AuthLocals>, error: unknown, stage
     const failure = generationError(stage, error);
     const { reason, status, retryAfter } = failure;
     console.error("Interview request failed", { stage: failure.stage, reason, status, retryAfter });
-    const step = failure.stage === "project_practice" ? "project questions"
-        : failure.stage === "skill_evidence" ? "skill analysis"
+    const step = failure.stage === "skill_evidence" ? "skill analysis"
         : failure.stage === "input_validation" ? "input validation" : "report overview";
     const messages = {
         rate_limit: `The AI service reached its ${failure.tokensPerMinute ? "per-minute token limit" : "limit"} during ${step}. ${retryAfter ? "Try again in " + retryAfter + " seconds." : "Please try again later."}`,
@@ -83,8 +80,7 @@ export function createGenerateInterviewController(services: {
         userId: res.locals.auth.user.id,
     });
 
-    const projects = report.projects.map(({ projectId, name }) => ({ projectId, name }));
-    res.status(201).json({ ...report, projects, id: savedReport.id });
+    res.status(201).json({ ...report, id: savedReport.id });
   };
 }
 
@@ -93,69 +89,3 @@ export const generateInterviewController = createGenerateInterviewController({
     generate: generateInterviewReport,
     save: (document) => InterviewReport.create(document),
 });
-
-const projectParams = z.object({
-  reportId: z.string().regex(/^[a-f\d]{24}$/i),
-  projectId: z.uuid(),
-});
-
-export function createProjectPracticeController(generate = generateProjectPractice) {
-  return async (req: Request, res: Response<unknown, AuthLocals>) => {
-    const params = projectParams.safeParse(req.params);
-    const missing = () => res.status(404).json({ message: "Project not found in this report." });
-    if (!params.success) return missing();
-    const { reportId, projectId } = params.data;
-    const owner = { _id: reportId, userId: res.locals.auth.user.id };
-    const token = randomUUID();
-    // Claim only this section. A crashed worker's claim expires after five minutes.
-    const report = await InterviewReport.findOneAndUpdate({
-      ...owner,
-      projects: { $elemMatch: {
-        projectId, ready: false,
-        $or: [{ leaseUntil: { $exists: false } }, { leaseUntil: { $lte: new Date() } }],
-      } },
-    }, {
-      $set: { "projects.$.generationToken": token, "projects.$.leaseUntil": new Date(Date.now() + 300_000) },
-    }, { returnDocument: "after", projection: { jobDescription: 1, selfDescription: 1, projects: { $elemMatch: { projectId } } } }).lean();
-
-    if (!report) {
-      const existing = await InterviewReport.findOne({ ...owner, "projects.projectId": projectId },
-        { projects: { $elemMatch: { projectId } } }).lean();
-      const saved = existing?.projects[0];
-      if (!saved) return missing();
-      if (!saved.ready) return res.status(202).json({ message: "Project practice is being generated." });
-      const { technicalQuestions, behavioralQuestions, preparationPlan, skillGaps } = saved;
-      return res.json({ technicalQuestions, behavioralQuestions, preparationPlan, skillGaps });
-    }
-
-    const project = report.projects[0]!;
-    const claim = { ...owner, projects: { $elemMatch: { projectId, generationToken: token } } };
-    const release = { "projects.$.generationToken": 1, "projects.$.leaseUntil": 1 };
-    let practice;
-    try {
-      practice = await generate({
-        name: project.name, excerpts: project.excerpts, skillGaps: project.skillGaps,
-        jobDescription: report.jobDescription, selfDescription: report.selfDescription ?? "",
-      });
-    } catch (error) {
-      await InterviewReport.updateOne(claim, { $unset: release });
-      return reportFailure(res, error, "project_practice");
-    }
-    try {
-      const saved = await InterviewReport.updateOne(claim, {
-        $set: {
-          "projects.$.technicalQuestions": practice.technicalQuestions,
-          "projects.$.behavioralQuestions": practice.behavioralQuestions,
-          "projects.$.preparationPlan": practice.preparationPlan,
-          "projects.$.ready": true,
-        },
-        $unset: release,
-      }, { runValidators: true });
-      if (!saved.matchedCount) return res.status(409).json({ message: "Project changed. Please try again." });
-      return res.json({ ...practice, skillGaps: project.skillGaps });
-    } catch (error) {
-      await InterviewReport.updateOne(claim, { $unset: release });
-      throw error;
-    }
-  };
-}

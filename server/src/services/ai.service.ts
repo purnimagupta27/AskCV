@@ -1,5 +1,4 @@
-import { randomUUID } from "node:crypto";
-import { interviewReportPrompt, projectPracticePrompt } from "../prompts/interview.prompt.js";
+import { interviewReportPrompt } from "../prompts/interview.prompt.js";
 import { z } from "zod";
 import { complete, batch, GenerationError, withRateLimitRecovery, type Complete } from "./completion.js";
 import { analyzeSkills, scoreSkills, skillEvidenceSchema } from "./skill-gaps.js";
@@ -64,20 +63,6 @@ function checkPractice<T extends z.infer<typeof practiceSchema>>(report: T): T {
 
 const compact = (value: string) => value.replace(/\s+/g, " ").trim();
 
-const projectResponse = z.object({
-  sections: z.array(practiceSchema.extend({ name: z.string() })),
-});
-
-function checkProject(raw: unknown) {
-  const section = checkPractice(practiceSchema.parse(raw));
-  if (section.preparationPlan.length !== 7 ||
-      section.preparationPlan.some((day, i) => day.day !== i + 1 || !day.focus.trim() ||
-        !day.tasks.length || day.tasks.some(task => !task.trim()))) {
-    throw Error("Expected seven complete practice days");
-  }
-  return section;
-}
-
 export async function generateInterviewReport(
   input: { resume: string; selfDescription: string; jobDescription: string },
   provider: Complete = complete,
@@ -121,33 +106,7 @@ export async function generateInterviewReport(
   }
   const skillAnalysis = !skills ? "unavailable" : skills.count ? "complete" : "unspecified";
   const projects = sources.map(project => ({
-    ...project, projectId: randomUUID(), skillGaps: skills?.projects.get(project.name) ?? [],
+    name: project.name, skillGaps: skills?.projects.get(project.name) ?? [],
   }));
   return { ...overview, projects, skillGaps: skills?.overview ?? [], skillAnalysis };
-}
-
-type ProjectInput = {
-  name: string;
-  excerpts: string[];
-  jobDescription: string;
-  selfDescription: string;
-  skillGaps: { skill: string; severity: string; action?: string | null | undefined }[];
-};
-
-export async function generateProjectPractice(input: ProjectInput, provider: Complete = complete) {
-  const { name, excerpts, jobDescription, selfDescription, skillGaps } = input;
-  return batch(withRateLimitRecovery(provider), "project_practice", projectPracticePrompt, {
-    jobDescription, selfDescription,
-    projects: [{
-      name, excerpts,
-      skillGaps: skillGaps.map(({ skill, severity, action }) => ({ skill, severity, action })),
-    }],
-  }, projectResponse, raw => {
-    const { sections } = projectResponse.parse(raw);
-    const section = sections[0];
-    if (sections.length !== 1 || !section || compact(section.name).toLowerCase() !== compact(name).toLowerCase()) {
-      throw Error("Expected only the requested project");
-    }
-    return checkProject(section);
-  });
 }

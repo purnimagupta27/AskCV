@@ -74,16 +74,8 @@ const interviewReportSchema = new mongoose.Schema({
     skillAnalysis: { type: String, enum: ['complete', 'unavailable', 'unspecified'] },
     projects: [{
         _id: false,
-        projectId: String,
-        excerpts: [String],
-        generationToken: String,
-        leaseUntil: Date,
-        ready: { type: Boolean, default: false },
         name: { type: String, required: true },
-        technicalQuestions: [technicalQuestionSchema],
-        behavioralQuestions: [behavioralQuestionSchema],
         skillGaps: [skillGapSchema],
-        preparationPlan: [preparationPlanSchema],
     }],
     jobDescription: {
         type: String,

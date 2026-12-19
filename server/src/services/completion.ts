@@ -45,7 +45,7 @@ export type Complete = (
   shape: z.ZodType,
 ) => Promise<string>;
 
-// Share a bounded wait budget within one overview or project request.
+// Share a bounded wait budget across the overview and skill analysis.
 // Retry only the throttled call, without spending an output-validation attempt.
 export function withRateLimitRecovery(
   run: Complete,
@@ -90,8 +90,7 @@ export const complete: Complete = async (name, instruction, data, shape) => {
       },
       { role: "user", content: JSON.stringify(data) },
     ],
-    // Validate each project locally so an extra key cannot discard the project.
-    response_format: name === "project_practice" ? { type: "json_object" } : {
+    response_format: {
       type: "json_schema",
       json_schema: { name, strict: true, schema: z.toJSONSchema(shape) },
     },
