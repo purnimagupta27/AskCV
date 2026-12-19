@@ -33,6 +33,15 @@ const behavioralQuestionSchema = new mongoose.Schema({
 
 
 const skillGapSchema = new mongoose.Schema({
+    priority: { type: String, enum: ['required', 'role', 'preferred'] },
+    target: { type: String, enum: ['listed', 'applied', 'advanced'] },
+    level: { type: String, enum: ['unverified', 'related', 'listed', 'applied', 'advanced'] },
+    jobQuote: String,
+    context: String,
+    evidence: String,
+    source: { type: String, enum: ['resume', 'self', 'none'] },
+    reason: String,
+    action: String,
     skill: {
         type: String,
         required: [true, 'Skill is required']
@@ -62,6 +71,7 @@ const preparationPlanSchema = new mongoose.Schema({
 
 
 const interviewReportSchema = new mongoose.Schema({
+    skillAnalysis: { type: String, enum: ['complete', 'unavailable', 'unspecified'] },
     projects: [{
         _id: false,
         name: { type: String, required: true },

@@ -39,7 +39,9 @@ export async function batch<T>(
   let correction = "";
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
-      const raw = await run(name, prompt + correction, data, shape);
+      // A batch may supply a factory to omit already validated items on retry.
+      const payload = typeof data === "function" ? data() : data;
+      const raw = await run(name, prompt + correction, payload, shape);
       return check(JSON.parse(raw));
     } catch (e) {
       const upstream = e as { status?: number; error?: { error?: { code?: string } } };

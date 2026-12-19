@@ -7,8 +7,15 @@ const rows = (kind, length) => Array.from({ length }, (_, i) => ({
   question: kind + " " + i, intention: "Reason", answer: "Example",
 }));
 const report = (t, b) => ({
-  projects: [], matchScore: 70, technicalQuestions: rows("Technical", t),
+  projects: [], skillEvidence: { requirements: [] }, matchScore: 70, technicalQuestions: rows("Technical", t),
   behavioralQuestions: rows("Behavioral", b), skillGaps: [], preparationPlan: [],
+});
+const section = name => ({
+  name, technicalQuestions: rows(name + " technical", 10),
+  behavioralQuestions: rows(name + " behavioral", 10),
+  preparationPlan: Array.from({ length: 7 }, (_, i) => ({
+    day: i + 1, focus: name, tasks: ["Practice"],
+  })),
 });
 
 test("combined report retries five of each and returns ten of each", async () => {
@@ -16,7 +23,8 @@ test("combined report retries five of each and returns ten of each", async () =>
   const result = await generateInterviewReport(input, async () =>
     JSON.stringify(++calls === 1 ? report(5, 5) : report(10, 10)));
   assert.equal(calls, 2);
-  assert.deepEqual(result, report(10, 10));
+  const { skillEvidence, ...expected } = report(10, 10);
+  assert.deepEqual(result, { ...expected, skillAnalysis: "unspecified" });
 });
 
 test("combined report rejects partial, extra, blank or repeated questions after one retry", async () => {
@@ -36,21 +44,95 @@ test("combined report rejects partial, extra, blank or repeated questions after 
 
 test("one combined report groups repeated mentions and covers each detected project", async () => {
   const names = [];
-  const result = await generateInterviewReport({ ...input, resume: "Planner React API Weather" },
+  const result = await generateInterviewReport({ ...input, resume: "Planner React API Weather", jobDescription: "Testing required" },
     async (kind, prompt, data) => {
       if (kind === "interview_report") return JSON.stringify({ ...report(10, 10), projects: [
         { name: "Planner", excerpts: ["Planner React"] },
         { name: "planner", excerpts: ["API"] },
         { name: "Weather", excerpts: ["Weather"] },
-      ] });
-      names.push(data.name);
-      assert.deepEqual(data.excerpts, data.name === "Planner" ? ["Planner React", "API"] : ["Weather"]);
-      return JSON.stringify({ ...report(10, 10), preparationPlan: Array.from({ length: 7 },
-        (_, i) => ({ day: i + 1, focus: data.name, tasks: ["Practice"] })) });
+      ], skillEvidence: { requirements: [{
+        skill: "Testing", jobQuote: "Testing required", priority: "required", target: "applied",
+        evidence: [], action: "Write an API test.",
+        relevantProjects: [{ name: "Planner", context: "API", action: "Test the Planner API." }],
+      }] } });
+      for (const project of data.projects) {
+        names.push(project.name);
+        assert.equal(project.skillGaps.length, project.name === "Planner" ? 1 : 0);
+        assert.deepEqual(project.excerpts, project.name === "Planner" ? ["Planner React", "API"] : ["Weather"]);
+      }
+      return JSON.stringify({ sections: data.projects.map(p => section(p.name)).reverse() });
     });
   assert.deepEqual(names, ["Planner", "Weather"]);
   assert.deepEqual(result.projects.map(p => p.name), names);
   assert.equal(result.projects[1].preparationPlan[0].focus, "Weather");
+  assert.equal(result.skillAnalysis, "complete");
+  assert.equal(result.skillGaps[0].severity, "high");
+  assert.equal(result.projects[0].skillGaps[0].action, "Test the Planner API.");
+  assert.deepEqual(result.projects[1].skillGaps, []);
+});
+
+test("project requests grow by one per pair and preserve complete sections in resume order", async () => {
+  for (const count of [0, 1, 2, 3, 4, 5, 6]) {
+    const names = Array.from({ length: count }, (_, i) => "App " + i);
+    const calls = [];
+    const result = await generateInterviewReport({ ...input, resume: names.join(" ") },
+      async (kind, prompt, data) => {
+        calls.push(kind);
+        if (kind === "interview_report") return JSON.stringify({
+          ...report(10, 10), projects: names.map(name => ({ name, excerpts: [name] })),
+        });
+        assert.ok(data.projects.length <= 2);
+        return JSON.stringify({ sections: data.projects.map(p => section(p.name)).reverse() });
+      });
+    assert.deepEqual(calls, ["interview_report", ...Array(Math.ceil(count / 2)).fill("project_practice")]);
+    assert.deepEqual(result.projects, names.map(name => ({ ...section(name), skillGaps: [] })));
+  }
+});
+
+test("retry only a missing, duplicated, misnamed or incomplete section", async () => {
+  for (const invalid of [[], [section("B"), section("B")], [section("Other")],
+    [{ ...section("B"), preparationPlan: [] }], [{ ...section("B"), technicalQuestions: [] }]]) {
+    const requests = [];
+    const result = await generateInterviewReport({ ...input, resume: "A B" }, async (kind, prompt, data) => {
+      if (kind === "interview_report") return JSON.stringify({
+        ...report(10, 10), projects: ["A", "B"].map(name => ({ name, excerpts: [name] })),
+      });
+      requests.push(data.projects.map(p => p.name));
+      return JSON.stringify({ sections: requests.length === 1 ? [section("A"), ...invalid] : [section("B")] });
+    });
+    assert.deepEqual(requests, [["A", "B"], ["B"]]);
+    assert.deepEqual(result.projects.map(p => p.name), ["A", "B"]);
+  }
+});
+
+test("failed skill analysis is distinct from no gaps and preserves the report", async () => {
+  const result = await generateInterviewReport(input, async kind =>
+    kind === "skill_evidence" ? "{}" : JSON.stringify({ ...report(10, 10), skillEvidence: null }));
+  assert.equal(result.skillAnalysis, "unavailable");
+  assert.equal(result.technicalQuestions.length, 10);
+});
+
+test("one overview request also handles skill analysis when no projects are detected", async () => {
+  const calls = [];
+  await generateInterviewReport(input, async kind => {
+    calls.push(kind);
+    return JSON.stringify(report(10, 10));
+  });
+  assert.deepEqual(calls, ["interview_report"]);
+});
+
+test("invalid skill quotes trigger targeted repair without regenerating the overview", async () => {
+  const calls = [];
+  const result = await generateInterviewReport(input, async kind => {
+    calls.push(kind);
+    if (kind === "skill_evidence") return '{"requirements":[]}';
+    return JSON.stringify({ ...report(10, 10), skillEvidence: { requirements: [{
+      skill: "SQL", jobQuote: "SQL required", priority: "required", target: "applied",
+      action: "Write queries", evidence: [], relevantProjects: [],
+    }] } });
+  });
+  assert.deepEqual(calls, ["interview_report", "skill_evidence"]);
+  assert.equal(result.skillAnalysis, "unspecified");
 });
 
 test("unsupported resume quotes never generate a project section", async () => {

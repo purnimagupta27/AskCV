@@ -31,8 +31,9 @@
 .cv-card summary { font-weight: 600; cursor: pointer; }
 .cv-card details p { color: #4f584a; white-space: pre-wrap; }
 .cv-card details strong { display: block; }
-.cv-gaps { list-style: none; padding: 0; margin: 0; }
-.cv-gaps li { border-top: 1px solid #e2e6da; padding: 12px 0; display: flex; justify-content: space-between; gap: 10px; }
+.cv-gap summary { display: flow-root list-item; }
+.cv-gap .cv-severity { float: right; margin-left: 10px; font-weight: 500; }
+.cv-gap p:last-child { background: #eff3e8; padding: 12px 16px; border-radius: 10px; margin-bottom: 0; }
 .cv-severity { align-self: start; font-size: .8rem; border-radius: 20px; padding: 3px 9px; text-transform: capitalize; background: #e8efdf; color: #344729; }
 .cv-medium { background: #f8edd3; color: #634a1a; }
 .cv-high { background: #f6e2db; color: #813b2b; }

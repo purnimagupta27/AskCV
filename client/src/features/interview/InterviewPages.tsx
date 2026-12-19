@@ -7,14 +7,27 @@ import { SignOutButton } from "../auth/components/SignOutButton";
 import "./interview.css";
 
 type Question = { question: string; intention: string; answer: string };
+type SkillAnalysis = "complete" | "unavailable" | "unspecified";
+type SkillGap = {
+  skill: string;
+  severity: "low" | "medium" | "high";
+  priority: "required" | "role" | "preferred";
+  reason: string;
+  jobQuote: string;
+  context: string;
+  source: "resume" | "self" | "none";
+  evidence: string;
+  action: string;
+};
 type Practice = {
   technicalQuestions: Question[];
   behavioralQuestions: Question[];
-  skillGaps: { skill: string; severity: "low" | "medium" | "high" }[];
+  skillGaps: SkillGap[];
   preparationPlan: { day: number; focus: string; tasks: string[] }[];
 };
 
 type Report = Practice & {
+  skillAnalysis: SkillAnalysis;
   id: string;
   matchScore: number;
   projects: (Practice & { name: string })[];
@@ -238,28 +251,50 @@ export function InterviewResult() {
             <details key={project.name}>
               <summary>{project.name}</summary>
               <div className="cv-results">
-                <PracticeSections report={project} />
+                <PracticeSections report={project} analysis={report.skillAnalysis} />
               </div>
             </details>
           ))}
         </section>
       ) : <p className="cv-muted cv-projects">No projects detected. Your practice questions cover the full resume.</p>}
       <h2 className="cv-overview">Overall interview preparation</h2>
-      <PracticeSections report={report} />
+      <PracticeSections report={report} analysis={report.skillAnalysis} />
     </main>
   );
 }
 
-function PracticeSections({ report }: { report: Practice }) {
+function SkillGaps({ gaps, analysis }: { gaps: SkillGap[]; analysis: SkillAnalysis }) {
+  if (analysis === "unavailable") return <p className="cv-muted">We couldn't verify the skill analysis. Try generating the report again.</p>;
+  if (analysis === "unspecified") return <p className="cv-muted">No specific skill requirements were identified. Add responsibilities or required skills to the job description.</p>;
+  if (!gaps.length) return <p className="cv-muted">No relevant gaps were identified from the available evidence.</p>;
+  return (
+    <>
+      <p className="cv-muted">Priority reflects the job requirements and the examples you shared. Missing evidence doesn't mean you lack a skill.</p>
+      {gaps.map(gap => (
+        <details key={gap.skill} className="cv-gap">
+          <summary>
+            <span className={`cv-severity cv-${gap.severity}`}>{gap.severity} priority</span>
+            {gap.skill}
+          </summary>
+          {gap.reason && <p>{gap.reason}</p>}
+          {gap.jobQuote && <p><strong>Job description · {{ required: "Required", role: "Role responsibility", preferred: "Preferred" }[gap.priority]}</strong>“{gap.jobQuote}”</p>}
+          {gap.context && gap.context !== gap.evidence && <p><strong>Relevant project work</strong>“{gap.context}”</p>}
+          {gap.evidence && <p><strong>{gap.source === "self" ? "Self-description" : "Resume evidence"}</strong>“{gap.evidence}”</p>}
+          {gap.action && <p><strong>What to practice</strong>{gap.action}</p>}
+        </details>
+      ))}
+    </>
+  );
+}
+
+function PracticeSections({ report, analysis }: { report: Practice; analysis: SkillAnalysis }) {
   return (
     <>
       <Questions title="Technical questions" items={report.technicalQuestions} />
       <Questions title="Behavioral questions" items={report.behavioralQuestions} />
       <section className="cv-card">
         <h2>Skill gaps</h2>
-        {report.skillGaps.length ? <ul className="cv-gaps">{report.skillGaps.map(({ skill, severity }, index) => (
-          <li key={index}>{skill}<span className={`cv-severity cv-${severity}`}>{severity}</span></li>
-        ))}</ul> : <p className="cv-muted">No skill gaps were identified.</p>}
+        <SkillGaps gaps={report.skillGaps} analysis={analysis} />
       </section>
       <section className="cv-card">
         <h2>Preparation plan</h2>
