@@ -59,6 +59,7 @@ async function main() {
           skillGaps: [], preparationPlan: [],
         };
         calls++;
+        if (calls === 1) return reply({ message: "Temporarily unavailable" }, 503);
         return reply({ id: "combined", matchScore: 71, ...practice, skillAnalysis: "complete",
           skillGaps: [gap, { skill: "SQL", severity: "low" }], projects }, 201);
       }
@@ -77,6 +78,11 @@ async function main() {
       });
     await page.locator("textarea").fill("React developer");
     await page.getByLabel("Generate interview report").click();
+    await page.getByText("Temporarily unavailable").waitFor();
+    await page.getByText("student.pdf").waitFor();
+    assert.equal(await page.locator("textarea").inputValue(), "React developer");
+    assert.equal(calls, 1);
+    await page.getByRole("button", { name: "Retry report" }).click();
     const filter = page.getByLabel("Skill gaps for");
     await filter.waitFor();
     assert.equal(await page.locator(".cv-gap").count(), 2);
@@ -90,7 +96,7 @@ async function main() {
     assert.equal(await page.locator(".cv-gap").count(), 2);
     assert.equal(await page.locator(".cv-results .cv-card > details:not(.cv-gap)").count(), 20);
     assert.deepEqual(extraRequests, []);
-    assert.equal(calls, 1);
+    assert.equal(calls, 2);
     assert.deepEqual(errors, []);
   } finally {
     await browser.close();

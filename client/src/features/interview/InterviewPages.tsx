@@ -68,6 +68,8 @@ export function InterviewInput() {
   const [about, setAbout] = useState("");
   const [editingJob, setEditingJob] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [slow, setSlow] = useState(false);
+  const [retryable, setRetryable] = useState(false);
   const [error, setError] = useState("");
 
   function editDescription(isJob: boolean) {
@@ -89,6 +91,7 @@ export function InterviewInput() {
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy) return;
+    setRetryable(false);
     if (!resume || !job.trim()) {
       const missing = [
         !resume && "Resume: Upload your resume as a PDF using +.",
@@ -104,6 +107,7 @@ export function InterviewInput() {
     data.set("selfDescription", about.trim());
     setError("");
     setBusy(true);
+    const timer = window.setTimeout(() => setSlow(true), 15000);
     try {
       const response = await fetch(`${API_URL}/api/interview/generate`, {
         method: "POST",
@@ -112,6 +116,7 @@ export function InterviewInput() {
       });
       if (!response.ok) {
         const body = await response.json().catch(() => null);
+        setRetryable(response.status === 429 || response.status >= 500);
         const fieldErrors = body?.errors as Record<string, unknown> | undefined;
         const details = fieldErrors && Object.entries(fieldErrors)
           .filter((entry): entry is [string, string] => typeof entry[1] === "string")
@@ -124,8 +129,11 @@ export function InterviewInput() {
       const report: Report = await response.json();
       navigate("/interview/result", { state: { report, owner: user?.id } });
     } catch {
+      setRetryable(true);
       setError("We couldn't connect to AskCV. Check your connection and try again.");
     } finally {
+      window.clearTimeout(timer);
+      setSlow(false);
       setBusy(false);
     }
   }
@@ -199,7 +207,16 @@ export function InterviewInput() {
           </div>
         </div>
         {error && <p className="auth-error" role="alert">{error}</p>}
-        {busy && <p className="cv-muted" role="status">Preparing your questions and checking skill gaps...</p>}
+        {error && retryable && resume && job.trim() && !busy && (
+          <div>
+            <p className="cv-muted">Your PDF and job description are still here. You can retry without uploading again.</p>
+            <button className="cv-button" type="submit">Retry report</button>
+          </div>
+        )}
+        {busy && <p className="cv-muted" role="status">
+          {slow ? "Still working on your report. Keep this page open while you wait."
+            : "Preparing your questions and checking skill gaps..."}
+        </p>}
       </form>
     </main>
   );
