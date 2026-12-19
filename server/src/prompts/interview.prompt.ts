@@ -11,7 +11,7 @@ IMPORTANT RULES:
 - Do not include markdown or code blocks.
 - Write answers in plain English.
 - Do not include programming code snippets.
-- Keep answers concise, within 3-5 sentences.
+- Keep each answer to one or two focused sentences and each intention to a short phrase.
 - Return complete JSON objects inside arrays.`;
 
 export const projectPracticePrompt = `

@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { generateInterviewReport } from "../src/services/ai.service.ts";
+import { withRateLimitRecovery } from "../src/services/completion.ts";
 
 const input = { resume: "Sample", jobDescription: "Developer", selfDescription: "" };
 const rows = (kind, length) => Array.from({ length }, (_, i) => ({
@@ -139,4 +140,85 @@ test("unsupported resume quotes never generate a project section", async () => {
   await assert.rejects(generateInterviewReport(input, async () =>
     JSON.stringify({ ...report(10, 10), projects: [{ name: "Fake", excerpts: ["missing"] }] })
   ), /Invalid interview_report/);
+});
+
+test("oversized overview retries without skill evidence, then retrieves evidence separately", async () => {
+  const calls = [];
+  const result = await generateInterviewReport(input, async (kind, prompt, data, schema) => {
+    calls.push(kind);
+    if (schema.shape.skillEvidence) throw { status: 413 };
+    if (kind === "skill_evidence") return '{"requirements":[]}';
+    const { skillEvidence, ...overview } = report(10, 10);
+    return JSON.stringify(overview);
+  });
+  assert.deepEqual(calls, ["interview_report", "interview_report", "skill_evidence"]);
+  assert.equal(result.skillAnalysis, "unspecified");
+});
+
+test("oversized or malformed project pairs recover with two smaller requests", async () => {
+  for (const failure of [413, "malformed"]) {
+    const groups = [];
+    const result = await generateInterviewReport({ ...input, resume: "Alpha Beta" }, async (kind, prompt, data) => {
+      if (kind === "interview_report") return JSON.stringify({ ...report(10, 10),
+        projects: ["Alpha", "Beta"].map(name => ({ name, excerpts: [name] })) });
+      groups.push(data.projects.map(project => project.name));
+      if (data.projects.length === 2) {
+        if (failure === 413) throw { status: 413 };
+        return '{"sections":[';
+      }
+      return JSON.stringify({ sections: [section(" " + data.projects[0].name.toLowerCase())] });
+    });
+    assert.deepEqual(groups, [["Alpha", "Beta"], ["Alpha"], ["Beta"]]);
+    assert.deepEqual(result.projects.map(p => p.name), ["Alpha", "Beta"]);
+  }
+});
+
+test("a brief quota pause retries once but a long rate limit stops without splitting", async () => {
+  let calls = 0;
+  const result = await generateInterviewReport(input, async () => {
+    if (++calls === 1) throw { status: 429, headers: new Headers({ "retry-after": "1" }) };
+    return JSON.stringify(report(10, 10));
+  });
+  assert.equal(calls, 2);
+  assert.equal(result.matchScore, 70);
+  let requests = 0;
+  await assert.rejects(generateInterviewReport({ ...input, resume: "Alpha Beta" }, async kind => {
+    if (kind === "interview_report") return JSON.stringify({ ...report(10, 10),
+      projects: ["Alpha", "Beta"].map(name => ({ name, excerpts: [name] })) });
+    requests++;
+    throw { status: 429, headers: new Headers({ "retry-after": "45" }) };
+  }), { stage: "project_practice", reason: "rate_limit", retryAfter: 45 });
+  assert.equal(requests, 1);
+});
+
+test("two successive ten-second overview limits recover without restarting generation", async () => {
+  const delays = [];
+  const calls = [];
+  const provider = withRateLimitRecovery(async (kind, prompt, data) => {
+    calls.push(kind);
+    if (calls.length <= 2) throw { status: 429, headers: new Headers({ "retry-after": "10" }) };
+    if (kind === "interview_report") return JSON.stringify({
+      ...report(10, 10), projects: [{ name: "Sample", excerpts: ["Sample"] }],
+    });
+    return JSON.stringify({ sections: data.projects.map(p => section(p.name)) });
+  }, async ms => { delays.push(ms); });
+  const result = await generateInterviewReport(input, provider);
+  assert.deepEqual(delays, [10500, 10500]);
+  assert.deepEqual(calls, ["interview_report", "interview_report", "interview_report", "project_practice"]);
+  assert.equal(result.projects.length, 1);
+});
+
+test("the same report cannot wait indefinitely or send more calls after exhausting its budget", async () => {
+  const delays = [];
+  let calls = 0;
+  const run = withRateLimitRecovery(async () => {
+    calls++;
+    if (calls === 2) return "ok";
+    throw { status: 429, headers: new Headers({ "retry-after": "15" }) };
+  }, async ms => { delays.push(ms); });
+  assert.equal(await run("interview_report"), "ok");
+  await assert.rejects(run("skill_evidence"), { reason: "rate_limit", retryAfter: 15 });
+  await assert.rejects(run("project_practice"), { reason: "rate_limit" });
+  assert.equal(calls, 4);
+  assert.deepEqual(delays, [15500, 15500]);
 });

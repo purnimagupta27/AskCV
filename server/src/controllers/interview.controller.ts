@@ -4,6 +4,28 @@ import { generateInterviewReport } from "../services/ai.service.js";
 import { validateInterviewInput } from "../services/interview-validation.service.js";
 import { InterviewReport } from "../models/interview.model.js";
 import type { AuthLocals } from "../types/auth.js";
+import { generationError } from "../services/completion.js";
+
+function reportFailure(res: Response<unknown, AuthLocals>, error: unknown, stage: string) {
+    const failure = generationError(stage, error);
+    const { reason, status, retryAfter } = failure;
+    console.error("Interview request failed", { stage: failure.stage, reason, status, retryAfter });
+    const step = failure.stage === "project_practice" ? "project questions"
+        : failure.stage === "skill_evidence" ? "skill analysis"
+        : failure.stage === "input_validation" ? "input validation" : "report overview";
+    const messages = {
+        rate_limit: `The AI service reached its limit during ${step}. ${retryAfter ? "Try again in " + retryAfter + " seconds." : "Please try again later."}`,
+        too_large: `The AI service couldn't fit the ${step} in one request. Try a shorter job description.`,
+        timeout: `The AI service timed out during ${step}. Please try again.`,
+        connection: "Couldn't reach the AI service. Please try again.",
+        provider: `The AI service rejected the request during ${step}. Please try again later.`,
+        invalid_output: `The AI service returned an incomplete or invalid response during ${step}. Please try again.`,
+    };
+    if (retryAfter) res.setHeader("Retry-After", String(retryAfter));
+    const httpStatus = reason === "rate_limit" ? 429 : reason === "timeout" ? 504 :
+        reason === "too_large" ? 413 : reason === "connection" || (status && status >= 500) ? 503 : 502;
+    res.status(httpStatus).json({ message: messages[reason], stage: failure.stage, code: reason });
+}
 
 type Report = Awaited<ReturnType<typeof generateInterviewReport>>;
 type InputErrors = { resume?: string; jobDescription?: string; selfDescription?: string };
@@ -34,13 +56,7 @@ export function createGenerateInterviewController(services: {
     try {
         validation = await services.validate({ resumeText, selfDescription, jobDescription });
     } catch (error) {
-        const failure = error as { status?: number; error?: { error?: { code?: string } } };
-        console.error("Interview input validation failed", {
-            status: failure.status,
-            code: failure.error?.error?.code,
-        });
-        res.status(502).json({ message: "We couldn't check your inputs. Please try again." });
-        return;
+        return reportFailure(res, error, "input_validation");
     }
 
     if (!validation.valid) {
@@ -51,9 +67,8 @@ export function createGenerateInterviewController(services: {
     let report: Report;
     try {
         report = await services.generate({ resume: resumeText, selfDescription, jobDescription });
-    } catch {
-        res.status(502).json({ message: "We couldn't finish your combined report. Please try again." });
-        return;
+    } catch (error) {
+        return reportFailure(res, error, "interview_report");
     }
 
     const { preparationPlan, ...reportFields } = report;

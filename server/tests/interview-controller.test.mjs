@@ -33,12 +33,34 @@ function request(buffer = pdfWithText("Jane Doe BCA Projects React Skills TypeSc
 
 function response() {
   return {
+    headers: {},
+    setHeader(key, value) { this.headers[key] = value; },
     locals: { auth: { user: { id: "507f1f77bcf86cd799439011" } } },
     statusCode: 200,
     status(code) { this.statusCode = code; return this; },
     json(body) { this.body = body; return this; },
   };
 }
+
+test("report errors identify the failed step without leaking provider payloads or saving", async () => {
+  for (const [status, expected, code] of [[429, 429, "rate_limit"], [413, 413, "too_large"],
+    [504, 504, "timeout"], [503, 503, "provider"], [401, 502, "provider"]]) {
+    const controller = createGenerateInterviewController({
+      validate: async () => ({ valid: true, errors: {} }),
+      generate: async () => {
+        throw { status, headers: new Headers({ "retry-after": "32" }), message: "secret resume text" };
+      },
+      save: async () => assert.fail("failed reports must not be saved"),
+    });
+    const res = response();
+    await controller(request(), res);
+    assert.equal(res.statusCode, expected);
+    assert.equal(res.body.code, code);
+    assert.equal(res.body.stage, "interview_report");
+    assert.doesNotMatch(JSON.stringify(res.body), /secret/);
+    if (status === 429) assert.equal(res.headers["Retry-After"], "32");
+  }
+});
 
 test("invalid AI assessment returns field errors without generating or saving", async () => {
   const called = [];

@@ -1,6 +1,6 @@
 import { interviewReportPrompt, projectPracticePrompt } from "../prompts/interview.prompt.js";
 import { z } from "zod";
-import { complete, batch, type Complete } from "./completion.js";
+import { complete, batch, GenerationError, withRateLimitRecovery, type Complete } from "./completion.js";
 import { analyzeSkills, scoreSkills, skillEvidenceSchema } from "./skill-gaps.js";
 import { skillEvidencePrompt } from "../prompts/skill-evidence.prompt.js";
 
@@ -79,11 +79,13 @@ function checkProject(raw: unknown) {
 
 export async function generateInterviewReport(
   input: { resume: string; selfDescription: string; jobDescription: string },
-  run: Complete = complete,
+  provider: Complete = complete,
 ) {
+  const run = withRateLimitRecovery(provider);
   const resume = compact(input.resume);
-  const { overview, detected, skillEvidence } = await batch(
-    run, "interview_report", combinedPrompt, input, overviewSchema, (raw) => {
+  const getOverview = (compactRequest: boolean) => batch(
+    run, "interview_report", compactRequest ? interviewReportPrompt : combinedPrompt,
+    input, compactRequest ? overviewFields : overviewSchema, (raw) => {
       // Validate evidence separately so a bad quote never regenerates all 20 questions.
       const { projects, ...overview } = checkPractice(overviewFields.parse(raw));
       const detected = new Map<string, { name: string; excerpts: Set<string> }>();
@@ -97,8 +99,14 @@ export async function generateInterviewReport(
         detected.set(key, project);
       }
       return { overview, detected, skillEvidence: (raw as { skillEvidence?: unknown }).skillEvidence };
-    },
+    }, compactRequest ? 2 : 1,
   );
+  const { overview, detected, skillEvidence } = await getOverview(false).catch(error => {
+    if (!(error instanceof GenerationError)) throw error;
+    if (error.reason === "too_large" || error.status === 400) return getOverview(true);
+    if (error.reason === "invalid_output") return getOverview(false);
+    throw error;
+  });
 
   const sources = Array.from(detected.values(), ({ name, excerpts }) => ({
     name, excerpts: [...excerpts],
@@ -117,17 +125,18 @@ export async function generateInterviewReport(
     const group = sources.slice(i, i + 2).map(project => ({
       ...project, skillGaps: skills?.projects.get(project.name) ?? [],
     }));
-    // Rebuild the request on retry so a valid sibling is never generated twice.
-    const request = () => ({
+    const generateGroup = (items: typeof group) => batch(run, "project_practice", projectPracticePrompt, {
       jobDescription: input.jobDescription,
       selfDescription: input.selfDescription,
-      projects: group.filter(p => !practice.has(p.name)),
-    });
-    await batch(run, "project_practice", projectPracticePrompt, request, projectResponse, raw => {
+      projects: items,
+    }, projectResponse, raw => {
       const { sections } = z.object({ sections: z.array(z.unknown()) }).parse(raw);
-      for (const { name } of group) {
+      for (const { name } of items) {
         if (practice.has(name)) continue;
-        const matches = sections.filter(item => (item as { name?: unknown } | null)?.name === name);
+        const matches = sections.filter(item => {
+          const returned = (item as { name?: unknown } | null)?.name;
+          return typeof returned === "string" && compact(returned).toLowerCase() === name.toLowerCase();
+        });
         if (matches.length !== 1) continue;
         try {
           practice.set(name, checkProject(matches[0]));
@@ -135,8 +144,18 @@ export async function generateInterviewReport(
           // Validate the other project before retrying incomplete sections.
         }
       }
-      if (group.some(p => !practice.has(p.name))) throw Error("Incomplete project practice");
-    });
+      if (items.some(p => !practice.has(p.name))) throw Error("Incomplete project practice");
+    }, items.length === 2 ? 1 : 2);
+    try {
+      await generateGroup(group);
+    } catch (error) {
+      if (group.length !== 2 || !(error instanceof GenerationError) ||
+          !["invalid_output", "too_large", "timeout"].includes(error.reason)) throw error;
+      // A single smaller request can succeed when the pair was truncated or misformatted.
+      for (const project of group) {
+        if (!practice.has(project.name)) await generateGroup([project]);
+      }
+    }
   }
   const projects = sources.map(({ name }) => ({
     name, ...practice.get(name)!, skillGaps: skills?.projects.get(name) ?? [],
