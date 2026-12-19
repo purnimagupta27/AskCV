@@ -1,9 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { generateInterviewReport } from "../src/services/ai.service.ts";
+import { generateInterviewReport, generateProjectPractice } from "../src/services/ai.service.ts";
 import { withRateLimitRecovery } from "../src/services/completion.ts";
 
 const input = { resume: "Sample", jobDescription: "Developer", selfDescription: "" };
+const sample = { ...input, name: "Sample", excerpts: ["Sample"], skillGaps: [] };
 const rows = (kind, length) => Array.from({ length }, (_, i) => ({
   question: kind + " " + i, intention: "Reason", answer: "Example",
 }));
@@ -38,14 +39,16 @@ test("Groq project day six can contain an extra type without losing the report o
     return Response.json({ choices: [{ finish_reason: "stop", message: { content: JSON.stringify(content) } }] });
   });
   const result = await generateInterviewReport(input);
+  assert.deepEqual(formats, ["json_schema"]);
+  const practice = await generateProjectPractice({ ...input, ...result.projects[0] });
   assert.deepEqual(formats, ["json_schema", "json_object"]);
-  assert.deepEqual(result.projects, [{ ...section("Sample"), skillGaps: [] }]);
+  assert.deepEqual({ name: "Sample", ...practice }, section("Sample"));
 });
 
 test("day six with missing tasks is rejected even if an extra type is present", async () => {
   const project = section("Sample");
   project.preparationPlan[5] = { day: 6, focus: "Practice", type: "testing" };
-  await assert.rejects(generateInterviewReport(input, async kind => JSON.stringify(
+  await assert.rejects(generateProjectPractice(sample, async kind => JSON.stringify(
     kind === "interview_report"
       ? { ...report(10, 10), projects: [{ name: "Sample", excerpts: ["Sample"] }] }
       : { sections: [project] }
@@ -78,8 +81,7 @@ test("combined report rejects partial, extra, blank or repeated questions after 
 
 test("one combined report groups repeated mentions and covers each detected project", async () => {
   const names = [];
-  const result = await generateInterviewReport({ ...input, resume: "Planner React API Weather", jobDescription: "Testing required" },
-    async (kind, prompt, data) => {
+  const provider = async (kind, prompt, data) => {
       if (kind === "interview_report") return JSON.stringify({ ...report(10, 10), projects: [
         { name: "Planner", excerpts: ["Planner React"] },
         { name: "planner", excerpts: ["API"] },
@@ -98,10 +100,15 @@ test("one combined report groups repeated mentions and covers each detected proj
         assert.deepEqual(project.excerpts, project.name === "Planner" ? ["Planner React", "API"] : ["Weather"]);
       }
       return JSON.stringify({ sections: data.projects.map(p => section(p.name)).reverse() });
-    });
-  assert.deepEqual(names, ["Planner", "Weather"]);
-  assert.deepEqual(result.projects.map(p => p.name), names);
-  assert.equal(result.projects[1].preparationPlan[0].focus, "Weather");
+    };
+  const result = await generateInterviewReport({ ...input, resume: "Planner React API Weather", jobDescription: "Testing required" }, provider);
+  assert.deepEqual(names, []);
+  const selected = await generateProjectPractice({ ...input, ...result.projects[1] }, provider);
+  assert.deepEqual(names, ["Weather"]);
+  await generateProjectPractice({ ...input, ...result.projects[0] }, provider);
+  assert.deepEqual(names, ["Weather", "Planner"]);
+  assert.deepEqual(result.projects.map(p => p.name), ["Planner", "Weather"]);
+  assert.equal(selected.preparationPlan[0].focus, "Weather");
   assert.equal(result.skillAnalysis, "complete");
   assert.equal(result.skillGaps[0].severity, "high");
   assert.equal(result.projects[0].skillGaps[0].action, "Test the Planner API.");
@@ -110,7 +117,7 @@ test("one combined report groups repeated mentions and covers each detected proj
   assert.deepEqual(result.projects[1].skillGaps, []);
 });
 
-test("project requests grow by one per pair and preserve complete sections in resume order", async () => {
+test("overview never generates practice and preserves project order", async () => {
   for (const count of [0, 1, 2, 3, 4, 5, 6]) {
     const names = Array.from({ length: count }, (_, i) => "App " + i);
     const calls = [];
@@ -123,8 +130,10 @@ test("project requests grow by one per pair and preserve complete sections in re
         assert.ok(data.projects.length <= 2);
         return JSON.stringify({ sections: data.projects.map(p => section(p.name)).reverse() });
       });
-    assert.deepEqual(calls, ["interview_report", ...Array(Math.ceil(count / 2)).fill("project_practice")]);
-    assert.deepEqual(result.projects, names.map(name => ({ ...section(name), skillGaps: [] })));
+    assert.deepEqual(calls, ["interview_report"]);
+    assert.deepEqual(result.projects.map(p => p.name), names);
+    assert.equal(new Set(result.projects.map(p => p.projectId)).size, count);
+    assert.ok(result.projects.every(p => !p.technicalQuestions && !p.preparationPlan));
   }
 });
 
@@ -132,15 +141,12 @@ test("retry only a missing, duplicated, misnamed or incomplete section", async (
   for (const invalid of [[], [section("B"), section("B")], [section("Other")],
     [{ ...section("B"), preparationPlan: [] }], [{ ...section("B"), technicalQuestions: [] }]]) {
     const requests = [];
-    const result = await generateInterviewReport({ ...input, resume: "A B" }, async (kind, prompt, data) => {
-      if (kind === "interview_report") return JSON.stringify({
-        ...report(10, 10), projects: ["A", "B"].map(name => ({ name, excerpts: [name] })),
-      });
+    const result = await generateProjectPractice({ ...sample, name: "B" }, async (kind, prompt, data) => {
       requests.push(data.projects.map(p => p.name));
-      return JSON.stringify({ sections: requests.length === 1 ? [section("A"), ...invalid] : [section("B")] });
+      return JSON.stringify({ sections: requests.length === 1 ? invalid : [section("B")] });
     });
-    assert.deepEqual(requests, [["A", "B"], ["B"]]);
-    assert.deepEqual(result.projects.map(p => p.name), ["A", "B"]);
+    assert.deepEqual(requests, [["B"], ["B"]]);
+    assert.equal(result.preparationPlan[0].focus, "B");
   }
 });
 
@@ -193,24 +199,6 @@ test("oversized overview retries without skill evidence, then retrieves evidence
   assert.equal(result.skillAnalysis, "unspecified");
 });
 
-test("oversized or malformed project pairs recover with two smaller requests", async () => {
-  for (const failure of [413, "malformed"]) {
-    const groups = [];
-    const result = await generateInterviewReport({ ...input, resume: "Alpha Beta" }, async (kind, prompt, data) => {
-      if (kind === "interview_report") return JSON.stringify({ ...report(10, 10),
-        projects: ["Alpha", "Beta"].map(name => ({ name, excerpts: [name] })) });
-      groups.push(data.projects.map(project => project.name));
-      if (data.projects.length === 2) {
-        if (failure === 413) throw { status: 413 };
-        return '{"sections":[';
-      }
-      return JSON.stringify({ sections: [section(" " + data.projects[0].name.toLowerCase())] });
-    });
-    assert.deepEqual(groups, [["Alpha", "Beta"], ["Alpha"], ["Beta"]]);
-    assert.deepEqual(result.projects.map(p => p.name), ["Alpha", "Beta"]);
-  }
-});
-
 test("a brief quota pause retries once but a long rate limit stops without splitting", async () => {
   let calls = 0;
   const result = await generateInterviewReport(input, async () => {
@@ -220,7 +208,7 @@ test("a brief quota pause retries once but a long rate limit stops without split
   assert.equal(calls, 2);
   assert.equal(result.matchScore, 70);
   let requests = 0;
-  await assert.rejects(generateInterviewReport({ ...input, resume: "Alpha Beta" }, async kind => {
+  await assert.rejects(generateProjectPractice(sample, async kind => {
     if (kind === "interview_report") return JSON.stringify({ ...report(10, 10),
       projects: ["Alpha", "Beta"].map(name => ({ name, excerpts: [name] })) });
     requests++;
@@ -242,7 +230,7 @@ test("two successive ten-second overview limits recover without restarting gener
   }, async ms => { delays.push(ms); });
   const result = await generateInterviewReport(input, provider);
   assert.deepEqual(delays, [10500, 10500]);
-  assert.deepEqual(calls, ["interview_report", "interview_report", "interview_report", "project_practice"]);
+  assert.deepEqual(calls, ["interview_report", "interview_report", "interview_report"]);
   assert.equal(result.projects.length, 1);
 });
 

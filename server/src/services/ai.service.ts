@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { interviewReportPrompt, projectPracticePrompt } from "../prompts/interview.prompt.js";
 import { z } from "zod";
 import { complete, batch, GenerationError, withRateLimitRecovery, type Complete } from "./completion.js";
@@ -119,50 +120,34 @@ export async function generateInterviewReport(
     skills = await analyzeSkills(input, sources, run).catch(() => null);
   }
   const skillAnalysis = !skills ? "unavailable" : skills.count ? "complete" : "unspecified";
-  // Bound each response to 40 questions and two plans, even for a long resume.
-  const practice = new Map<string, ReturnType<typeof checkProject>>();
-  for (let i = 0; i < sources.length; i += 2) {
-    const group = sources.slice(i, i + 2).map(project => ({
-      ...project,
-      // The request already includes the source quotes in the job description and excerpts.
-      skillGaps: (skills?.projects.get(project.name) ?? []).map(({ skill, severity, action }) =>
-        ({ skill, severity, action })),
-    }));
-    const generateGroup = (items: typeof group) => batch(run, "project_practice", projectPracticePrompt, {
-      jobDescription: input.jobDescription,
-      selfDescription: input.selfDescription,
-      projects: items,
-    }, projectResponse, raw => {
-      // Parse the envelope first so a malformed sibling can be retried independently.
-      const { sections } = z.object({ sections: z.array(z.unknown()) }).parse(raw);
-      for (const { name } of items) {
-        if (practice.has(name)) continue;
-        const matches = sections.filter(item => {
-          const returned = (item as { name?: unknown } | null)?.name;
-          return typeof returned === "string" && compact(returned).toLowerCase() === name.toLowerCase();
-        });
-        if (matches.length !== 1) continue;
-        try {
-          practice.set(name, checkProject(matches[0]));
-        } catch {
-          // Validate the other project before retrying incomplete sections.
-        }
-      }
-      if (items.some(p => !practice.has(p.name))) throw Error("Incomplete project practice");
-    }, items.length === 2 ? 1 : 2);
-    try {
-      await generateGroup(group);
-    } catch (error) {
-      if (group.length !== 2 || !(error instanceof GenerationError) ||
-          !["invalid_output", "too_large", "timeout"].includes(error.reason)) throw error;
-      // A single smaller request can succeed when the pair was truncated or misformatted.
-      for (const project of group) {
-        if (!practice.has(project.name)) await generateGroup([project]);
-      }
-    }
-  }
-  const projects = sources.map(({ name }) => ({
-    name, ...practice.get(name)!, skillGaps: skills?.projects.get(name) ?? [],
+  const projects = sources.map(project => ({
+    ...project, projectId: randomUUID(), skillGaps: skills?.projects.get(project.name) ?? [],
   }));
   return { ...overview, projects, skillGaps: skills?.overview ?? [], skillAnalysis };
+}
+
+type ProjectInput = {
+  name: string;
+  excerpts: string[];
+  jobDescription: string;
+  selfDescription: string;
+  skillGaps: { skill: string; severity: string; action?: string | null | undefined }[];
+};
+
+export async function generateProjectPractice(input: ProjectInput, provider: Complete = complete) {
+  const { name, excerpts, jobDescription, selfDescription, skillGaps } = input;
+  return batch(withRateLimitRecovery(provider), "project_practice", projectPracticePrompt, {
+    jobDescription, selfDescription,
+    projects: [{
+      name, excerpts,
+      skillGaps: skillGaps.map(({ skill, severity, action }) => ({ skill, severity, action })),
+    }],
+  }, projectResponse, raw => {
+    const { sections } = projectResponse.parse(raw);
+    const section = sections[0];
+    if (sections.length !== 1 || !section || compact(section.name).toLowerCase() !== compact(name).toLowerCase()) {
+      throw Error("Expected only the requested project");
+    }
+    return checkProject(section);
+  });
 }

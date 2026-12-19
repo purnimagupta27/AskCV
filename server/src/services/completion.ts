@@ -45,7 +45,7 @@ export type Complete = (
   shape: z.ZodType,
 ) => Promise<string>;
 
-// Share a bounded wait budget across the overview, repairs and all project groups.
+// Share a bounded wait budget within one overview or project request.
 // Retry only the throttled call, without spending an output-validation attempt.
 export function withRateLimitRecovery(
   run: Complete,
@@ -63,7 +63,7 @@ export function withRateLimitRecovery(
         if (failure.reason !== "rate_limit") throw error;
         // Leave a small margin around Groq's reset boundary.
         const delay = (failure.retryAfter ?? 0) * 1000 + 500;
-        // A multi-project report can cross more than one token refill interval.
+        // A report can cross more than one token refill interval.
         const budgetMs = failure.tokensPerMinute ? 90_000 : 42_000;
         if (!failure.retryAfter || retries >= 3 || waitedMs + delay > budgetMs) {
           blocked = failure;
@@ -90,7 +90,7 @@ export const complete: Complete = async (name, instruction, data, shape) => {
       },
       { role: "user", content: JSON.stringify(data) },
     ],
-    // Validate each project locally so an extra key cannot discard an entire pair.
+    // Validate each project locally so an extra key cannot discard the project.
     response_format: name === "project_practice" ? { type: "json_object" } : {
       type: "json_schema",
       json_schema: { name, strict: true, schema: z.toJSONSchema(shape) },

@@ -79,7 +79,7 @@ test("invalid AI assessment returns field errors without generating or saving", 
 
 test("valid inputs generate and save once, including optional empty self-description", async () => {
   const called = [];
-  const projects = [{ name: "Planner", preparationPlan: [{ day: 1, focus: "React", tasks: ["Practice"] }] }];
+  const projects = [{ projectId: "id", name: "Planner", excerpts: ["private"], preparationPlan: [{ day: 1, focus: "React", tasks: ["Practice"] }] }];
   const report = { projects, matchScore: 80, technicalQuestions: [], behavioralQuestions: [], skillGaps: [], preparationPlan: [] };
   const controller = createGenerateInterviewController({
     validate: async (input) => { called.push(["validate", input]); return { valid: true, errors: {} }; },
@@ -93,7 +93,7 @@ test("valid inputs generate and save once, including optional empty self-descrip
   assert.equal(called[0][1].selfDescription, "");
   assert.match(called[0][1].resumeText, /Jane Doe/);
   assert.equal(called[1][1].resume, called[0][1].resumeText);
-  assert.deepEqual(res.body.projects, projects);
+  assert.deepEqual(res.body.projects, [{ projectId: "id", name: "Planner" }]);
   assert.deepEqual(called[2][1].projects, projects);
   assert.equal(called.length, 3);
   assert.equal(called[2][1].userId, "507f1f77bcf86cd799439011");
