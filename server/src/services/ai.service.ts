@@ -123,7 +123,10 @@ export async function generateInterviewReport(
   const practice = new Map<string, ReturnType<typeof checkProject>>();
   for (let i = 0; i < sources.length; i += 2) {
     const group = sources.slice(i, i + 2).map(project => ({
-      ...project, skillGaps: skills?.projects.get(project.name) ?? [],
+      ...project,
+      // The request already includes the source quotes in the job description and excerpts.
+      skillGaps: (skills?.projects.get(project.name) ?? []).map(({ skill, severity, action }) =>
+        ({ skill, severity, action })),
     }));
     const generateGroup = (items: typeof group) => batch(run, "project_practice", projectPracticePrompt, {
       jobDescription: input.jobDescription,
