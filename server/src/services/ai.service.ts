@@ -39,7 +39,7 @@ const practiceSchema = z.object({
 
 
 const overviewFields = practiceSchema.extend({
-  matchScore: z.number(),
+  matchScore: z.number().describe("Percentage from 0 to 100."),
   projects: z.array(z.object({ name: z.string(), excerpts: z.array(z.string()) })),
 });
 const overviewSchema = overviewFields.extend({ skillEvidence: skillEvidenceSchema });
@@ -74,12 +74,15 @@ export async function generateInterviewReport(
     input, compactRequest ? overviewFields : overviewSchema, (raw) => {
       // Validate evidence separately so a bad quote never regenerates all 20 questions.
       const { projects, ...overview } = checkPractice(overviewFields.parse(raw));
+      if (overview.matchScore < 0 || overview.matchScore > 100 || overview.preparationPlan.some(day => !day.focus.trim())) {
+        throw Error("Invalid score or preparation plan");
+      }
       const detected = new Map<string, { name: string; excerpts: Set<string> }>();
       for (const item of projects) {
         const name = compact(item.name);
         const key = name.toLowerCase();
         const excerpts = item.excerpts.map(compact).filter(q => q && resume.includes(q));
-        if (!name || !excerpts.length) throw Error("Missing resume evidence");
+        if (!name || !excerpts.length) continue;
         const project = detected.get(key) ?? { name, excerpts: new Set<string>() };
         for (const excerpt of excerpts) project.excerpts.add(excerpt);
         detected.set(key, project);
@@ -89,7 +92,7 @@ export async function generateInterviewReport(
   );
   const { overview, detected, skillEvidence } = await getOverview(false).catch(error => {
     if (!(error instanceof GenerationError)) throw error;
-    if (error.reason === "too_large" || error.status === 400) return getOverview(true);
+    if (error.reason === "too_large" || (error.reason === "invalid_output" && error.status === 400)) return getOverview(true);
     if (error.reason === "invalid_output") return getOverview(false);
     throw error;
   });

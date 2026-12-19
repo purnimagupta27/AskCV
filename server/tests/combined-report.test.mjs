@@ -109,12 +109,6 @@ test("invalid skill quotes trigger targeted repair without regenerating the over
   assert.equal(result.skillAnalysis, "unspecified");
 });
 
-test("unsupported resume quotes never generate a project section", async () => {
-  await assert.rejects(generateInterviewReport(input, async () =>
-    JSON.stringify({ ...report(10, 10), projects: [{ name: "Fake", excerpts: ["missing"] }] })
-  ), /Invalid interview_report/);
-});
-
 test("oversized overview retries without skill evidence, then retrieves evidence separately", async () => {
   const calls = [];
   const result = await generateInterviewReport(input, async (kind, prompt, data, schema) => {
@@ -197,4 +191,57 @@ test("Groq fractional TPM delay works without a header and never undercuts a lon
   await assert.rejects(run("interview_report"), { reason: "rate_limit", tokensPerMinute: true });
   assert.deepEqual(delays, [13500, 30500, 30500]);
   assert.equal(calls.length, 7);
+});
+
+test("unverified projects cannot discard verified projects or the report", async () => {
+  let calls = 0;
+  const result = await generateInterviewReport(input, async () => {
+    calls++;
+    return JSON.stringify({ ...report(10, 10), projects: [
+      { name: "Fake", excerpts: ["missing"] }, { name: "Sample", excerpts: ["Sample"] },
+    ] });
+  });
+  assert.deepEqual(result.projects.map(p => p.name), ["Sample"]);
+  assert.equal(calls, 1);
+});
+
+test("recover a rejected extra field locally without exposing it or resending the resume", async () => {
+  let calls = 0;
+  const data = report(10, 10);
+  data.preparationPlan = Array.from({length: 7}, (_, i) => ({
+    day: i + 1, focus: "Testing", tasks: ["Practice"], type: "extra",
+  }));
+  const result = await generateInterviewReport(input, async () => {
+    calls++;
+    throw { status: 400, error: { error: { code: "json_validate_failed", failed_generation: JSON.stringify(data) } } };
+  });
+  assert.equal(calls, 1);
+  assert.deepEqual(result.preparationPlan[5], { day: 6, focus: "Testing", tasks: ["Practice"] });
+});
+
+test("rejected content still has to pass report validation", async () => {
+  let calls = 0;
+  const result = await generateInterviewReport(input, async kind => {
+    calls++;
+    if (calls === 1) throw { status: 400, error: { error: {
+      code: "json_validate_failed", failed_generation: JSON.stringify(report(5, 10)),
+    } } };
+    return JSON.stringify(kind === "skill_evidence" ? { requirements: [] } : report(10, 10));
+  });
+  assert.equal(result.technicalQuestions.length, 10);
+  assert.ok(calls >= 2);
+});
+
+test("transient upstream failures get one retry, permanent errors get none", async () => {
+  for (const status of [400, 401, 500, 502, 503, 504]) {
+    let calls = 0;
+    const delays = [];
+    const run = withRateLimitRecovery(async () => {
+      calls++;
+      throw { status };
+    }, async ms => delays.push(ms));
+    await assert.rejects(run("interview_report"), { status });
+    assert.equal(calls, status >= 500 ? 2 : 1);
+    assert.equal(delays.length, calls - 1);
+  }
 });

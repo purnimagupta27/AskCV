@@ -1,8 +1,9 @@
+import { batch, withRateLimitRecovery } from "./completion.js";
 import Groq from "groq-sdk";
 import { z } from "zod";
 import { interviewValidationPrompt } from "../prompts/interview-validation.prompt.js";
 
-const ai = new Groq({ apiKey: process.env.GROQ_API_KEY });
+const ai = new Groq({ apiKey: process.env.GROQ_API_KEY, timeout: 20000, maxRetries: 0 });
 
 const fieldSchema = z.object({ valid: z.boolean(), reason: z.string() });
 const assessmentSchema = z.object({
@@ -31,34 +32,28 @@ export async function validateInterviewInput(
   complete: (request: ValidationRequest) => Promise<{ choices: Array<{ message: { content: string | null } }> }> =
     (request) => ai.chat.completions.create(request),
 ): Promise<{ valid: boolean; errors: { resume?: string; jobDescription?: string; selfDescription?: string } }> {
-  const request: ValidationRequest = {
-    model: "openai/gpt-oss-20b",
-    messages: [
-      { role: "system", content: interviewValidationPrompt },
-      { role: "user", content: JSON.stringify(input) },
-    ],
-    response_format: {
-      type: "json_schema",
-      json_schema: {
-        name: "interview_input_validation",
-        strict: true,
-        schema: z.toJSONSchema(assessmentSchema),
+  const run = withRateLimitRecovery(async (_name, prompt, data, shape) => {
+    const request: ValidationRequest = {
+      model: "openai/gpt-oss-20b",
+      messages: [
+        { role: "system", content: prompt },
+        { role: "user", content: JSON.stringify(data) },
+      ],
+      response_format: {
+        type: "json_schema",
+        json_schema: {
+          name: "interview_input_validation",
+          strict: true,
+          schema: z.toJSONSchema(shape),
+        },
       },
-    },
-  };
+    };
 
-  let response: Awaited<ReturnType<typeof complete>>;
-  try {
-    response = await complete(request);
-  } catch (error) {
-    const failure = error as { error?: { error?: { code?: string } } };
-    if (failure.error?.error?.code !== "json_validate_failed") throw error;
-    response = await complete(request);
-  }
-
-  const content = response.choices[0]?.message.content;
-  if (!content) throw new Error("Validation service returned no assessment.");
-  const assessment = assessmentSchema.parse(JSON.parse(content));
+    const response = await complete(request);
+    return response.choices[0]?.message.content ?? "";
+  });
+  const assessment = await batch(run, "input_validation", interviewValidationPrompt, input,
+    assessmentSchema, raw => assessmentSchema.parse(raw));
   const errors: { resume?: string; jobDescription?: string; selfDescription?: string } = {};
 
   if (!assessment.resume.valid) {

@@ -52,6 +52,7 @@ export function withRateLimitRecovery(
   sleep = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms)),
 ): Complete {
   let waitedMs = 0;
+  let retriedTransient = false;
   let blocked: GenerationError | undefined;
   return async (name, prompt, data, shape) => {
     if (blocked) throw blocked;
@@ -60,6 +61,26 @@ export function withRateLimitRecovery(
         return await run(name, prompt, data, shape);
       } catch (error) {
         const failure = generationError(name, error);
+        // A rejected generation may only have extra fields. Strip them locally,
+        // then let batch run its normal content checks before using the result.
+        if (failure.reason === "invalid_output" && failure.status === 400) {
+          const body = (error as { error?: { error?: { failed_generation?: unknown } } }).error?.error;
+          if (typeof body?.failed_generation === "string") {
+            try {
+              const parsed = shape.safeParse(JSON.parse(body.failed_generation));
+              if (parsed.success) return JSON.stringify(parsed.data);
+            } catch {
+              // Malformed JSON follows the normal retry path.
+            }
+          }
+        }
+        const transient = failure.reason === "timeout" || failure.reason === "connection" ||
+          [500, 502, 503, 504].includes(failure.status ?? 0);
+        if (transient && !retriedTransient) {
+          retriedTransient = true;
+          await sleep(750 + Math.floor(Math.random() * 500));
+          continue;
+        }
         if (failure.reason !== "rate_limit") throw error;
         // Leave a small margin around Groq's reset boundary.
         const delay = (failure.retryAfter ?? 0) * 1000 + 500;
@@ -117,8 +138,9 @@ export async function batch<T>(
       const failure = generationError(name, e);
       if (attempt + 1 >= attempts) throw failure;
       if (failure.reason !== "invalid_output") throw failure;
-      correction =
-        " Retry the batch. Verify exact counts, distinct wording, nonempty fields, quotes and valid IDs.";
+      correction = name === "input_validation"
+        ? " Return valid JSON with a boolean valid and a string reason for each field."
+        : " Retry the batch. Verify exact counts, distinct wording, nonempty fields, quotes and valid IDs.";
     }
   }
   throw Error("Invalid " + name + " response");

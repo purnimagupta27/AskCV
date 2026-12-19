@@ -64,7 +64,7 @@ test("keeps plausible borderline input when model considers it valid", async () 
 
 test("rejects malformed AI validation data rather than treating it as user error", async () => {
   await assert.rejects(validateInterviewInput(input, async () => ({ choices: [{ message: { content: "oops" } }] })));
-  await assert.rejects(validateInterviewInput(input, async () => { throw new Error("timeout"); }), /timeout/);
+  await assert.rejects(validateInterviewInput(input, async () => { throw { status: 504 }; }), { reason: "timeout" });
 });
 
 test("retries a transient Groq JSON validation failure once", async () => {
@@ -87,4 +87,15 @@ test("does not retry authentication or configuration errors", async () => {
     throw { status: 401, error: { error: { code: "invalid_api_key" } } };
   }));
   assert.equal(attempts, 1);
+});
+
+test("empty or malformed validation replies recover once", async () => {
+  for (const content of [null, "oops", "{}"]) {
+    let calls = 0;
+    const result = await validateInterviewInput(input, async () => ({
+      choices: [{ message: { content: ++calls === 1 ? content : JSON.stringify(validFields) } }],
+    }));
+    assert.equal(calls, 2);
+    assert.equal(result.valid, true);
+  }
 });
