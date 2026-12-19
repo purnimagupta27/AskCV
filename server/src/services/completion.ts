@@ -7,6 +7,7 @@ export class GenerationError extends Error {
     readonly reason: "rate_limit" | "too_large" | "timeout" | "connection" | "provider" | "invalid_output",
     readonly status?: number,
     readonly retryAfter?: number,
+    readonly tokensPerMinute = false,
   ) {
     super(`Invalid ${stage} response (${reason})`);
   }
@@ -16,14 +17,19 @@ export class GenerationError extends Error {
 export function generationError(stage: string, error: unknown) {
   if (error instanceof GenerationError) return error;
   const upstream = error as {
-    status?: number; headers?: Headers; error?: { error?: { code?: string } };
+    status?: number; headers?: Headers; error?: { error?: { code?: string; message?: string } };
   } | null;
   const status = upstream?.status;
   const code = upstream?.error?.error?.code;
   if (status === 429) {
-    const seconds = Number(upstream?.headers?.get?.("retry-after"));
+    const header = Number(upstream?.headers?.get?.("retry-after"));
+    const message = upstream?.error?.error?.message ?? "";
+    const tpm = /tokens per minute\b|\bTPM\b/i.test(message);
+    // Groq can return a fractional delay in the body even when Retry-After is absent or rounded.
+    const hint = /try again in\s+(\d+(?:\.\d+)?)s\b/i.exec(message);
+    const seconds = Math.max(Number.isFinite(header) ? header : 0, Number(hint?.[1] ?? 0));
     return new GenerationError(stage, "rate_limit", status,
-      Number.isFinite(seconds) && seconds > 0 ? Math.ceil(seconds) : undefined);
+      Number.isFinite(seconds) && seconds > 0 ? Math.ceil(seconds) : undefined, tpm);
   }
   if (status === 413 || code === "context_length_exceeded") return new GenerationError(stage, "too_large", status);
   if (error instanceof Groq.APIConnectionTimeoutError || status === 504) return new GenerationError(stage, "timeout", status);
@@ -45,7 +51,7 @@ export function withRateLimitRecovery(
   run: Complete,
   sleep = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms)),
 ): Complete {
-  let remainingMs = 42_000;
+  let waitedMs = 0;
   let blocked: GenerationError | undefined;
   return async (name, prompt, data, shape) => {
     if (blocked) throw blocked;
@@ -57,11 +63,13 @@ export function withRateLimitRecovery(
         if (failure.reason !== "rate_limit") throw error;
         // Leave a small margin around Groq's reset boundary.
         const delay = (failure.retryAfter ?? 0) * 1000 + 500;
-        if (!failure.retryAfter || retries >= 3 || delay > remainingMs) {
+        // A multi-project report can cross more than one token refill interval.
+        const budgetMs = failure.tokensPerMinute ? 90_000 : 42_000;
+        if (!failure.retryAfter || retries >= 3 || waitedMs + delay > budgetMs) {
           blocked = failure;
           throw failure;
         }
-        remainingMs -= delay;
+        waitedMs += delay;
         await sleep(delay);
       }
     }

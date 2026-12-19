@@ -255,3 +255,26 @@ test("the same report cannot wait indefinitely or send more calls after exhausti
   assert.equal(calls, 4);
   assert.deepEqual(delays, [15500, 15500]);
 });
+
+test("Groq fractional TPM delay works without a header and never undercuts a longer header", async () => {
+  const delays = [];
+  const calls = [];
+  const run = withRateLimitRecovery(async stage => {
+    calls.push(stage);
+    if (calls.length % 2 === 0) return "ok";
+    throw {
+      status: 429,
+      headers: new Headers(calls.length === 1 ? {} : { "retry-after": "30" }),
+      error: { error: {
+        code: "rate_limit_exceeded",
+        message: "Rate limit reached on tokens per minute (TPM): Limit 8000, Used 7104, Requested 2505. Please try again in 12.067499999s.",
+      } },
+    };
+  }, async ms => { delays.push(ms); });
+  assert.equal(await run("interview_report"), "ok");
+  assert.equal(await run("project_practice"), "ok");
+  assert.equal(await run("project_practice"), "ok");
+  await assert.rejects(run("project_practice"), { reason: "rate_limit", tokensPerMinute: true });
+  assert.deepEqual(delays, [13500, 30500, 30500]);
+  assert.equal(calls.length, 7);
+});

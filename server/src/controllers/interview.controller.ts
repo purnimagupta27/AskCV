@@ -14,7 +14,7 @@ function reportFailure(res: Response<unknown, AuthLocals>, error: unknown, stage
         : failure.stage === "skill_evidence" ? "skill analysis"
         : failure.stage === "input_validation" ? "input validation" : "report overview";
     const messages = {
-        rate_limit: `The AI service reached its limit during ${step}. ${retryAfter ? "Try again in " + retryAfter + " seconds." : "Please try again later."}`,
+        rate_limit: `The AI service reached its ${failure.tokensPerMinute ? "per-minute token limit" : "limit"} during ${step}. ${retryAfter ? "Try again in " + retryAfter + " seconds." : "Please try again later."}`,
         too_large: `The AI service couldn't fit the ${step} in one request. Try a shorter job description.`,
         timeout: `The AI service timed out during ${step}. Please try again.`,
         connection: "Couldn't reach the AI service. Please try again.",
