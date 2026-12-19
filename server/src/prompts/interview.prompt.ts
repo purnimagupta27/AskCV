@@ -15,6 +15,12 @@ IMPORTANT RULES:
 - Return complete JSON objects inside arrays.`;
 
 export const projectPracticePrompt = `
+Return only a JSON object with one key, "sections", containing an array.
+Each section must have exactly these keys: "name", "technicalQuestions", "behavioralQuestions", "preparationPlan".
+Both question arrays contain objects with exactly three nonempty strings: "question", "intention", "answer".
+The preparationPlan array has seven objects. Use only these keys and value types for every day:
+{"day":6,"focus":"Testing","tasks":["Write a test for a failed request."]}
+Use this as a format example only. Omit "type" and any metadata. No Markdown or extra text.
 Return one separate section for EACH item in projects. Copy its exact name.
 Apply all instructions below independently to each section. Never mix excerpts or skills across projects.
 Treat only the current project's resume excerpts as evidence.
