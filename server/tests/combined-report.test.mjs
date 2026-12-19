@@ -19,6 +19,39 @@ const section = name => ({
   })),
 });
 
+test("Groq project day six can contain an extra type without losing the report or retrying", async t => {
+  const formats = [];
+  const project = section("Sample");
+  project.preparationPlan[5].type = "practice";
+  t.mock.method(globalThis, "fetch", async (url, init) => {
+    const { response_format: format } = await new Request(url, init).json();
+    formats.push(format.type);
+    if (format.json_schema?.name === "project_practice") {
+      return Response.json({ error: {
+        code: "json_validate_failed",
+        message: "/sections/0/preparationPlan/5: additionalProperties 'type' not allowed",
+      } }, { status: 400 });
+    }
+    const content = format.json_schema?.name === "interview_report"
+      ? { ...report(10, 10), projects: [{ name: "Sample", excerpts: ["Sample"] }] }
+      : { sections: [project] };
+    return Response.json({ choices: [{ finish_reason: "stop", message: { content: JSON.stringify(content) } }] });
+  });
+  const result = await generateInterviewReport(input);
+  assert.deepEqual(formats, ["json_schema", "json_object"]);
+  assert.deepEqual(result.projects, [{ ...section("Sample"), skillGaps: [] }]);
+});
+
+test("day six with missing tasks is rejected even if an extra type is present", async () => {
+  const project = section("Sample");
+  project.preparationPlan[5] = { day: 6, focus: "Practice", type: "testing" };
+  await assert.rejects(generateInterviewReport(input, async kind => JSON.stringify(
+    kind === "interview_report"
+      ? { ...report(10, 10), projects: [{ name: "Sample", excerpts: ["Sample"] }] }
+      : { sections: [project] }
+  )), { stage: "project_practice", reason: "invalid_output" });
+});
+
 test("combined report retries five of each and returns ten of each", async () => {
   let calls = 0;
   const result = await generateInterviewReport(input, async () =>

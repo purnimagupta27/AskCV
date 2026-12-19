@@ -130,6 +130,7 @@ export async function generateInterviewReport(
       selfDescription: input.selfDescription,
       projects: items,
     }, projectResponse, raw => {
+      // Parse the envelope first so a malformed sibling can be retried independently.
       const { sections } = z.object({ sections: z.array(z.unknown()) }).parse(raw);
       for (const { name } of items) {
         if (practice.has(name)) continue;

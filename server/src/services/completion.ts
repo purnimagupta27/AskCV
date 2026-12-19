@@ -82,7 +82,8 @@ export const complete: Complete = async (name, instruction, data, shape) => {
       },
       { role: "user", content: JSON.stringify(data) },
     ],
-    response_format: {
+    // Validate each project locally so an extra key cannot discard an entire pair.
+    response_format: name === "project_practice" ? { type: "json_object" } : {
       type: "json_schema",
       json_schema: { name, strict: true, schema: z.toJSONSchema(shape) },
     },
