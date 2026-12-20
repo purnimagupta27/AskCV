@@ -1,7 +1,7 @@
 import { interviewReportPrompt } from "../prompts/interview.prompt.js";
 import { z } from "zod";
 import { complete, batch, GenerationError, withRateLimitRecovery, type Complete } from "./completion.js";
-import { analyzeSkills, scoreSkills, skillEvidenceSchema } from "./skill-gaps.js";
+import { analyzeSkills, compareSkills, skillEvidenceSchema } from "./skill-gaps.js";
 import { skillEvidencePrompt } from "../prompts/skill-evidence.prompt.js";
 
 function normalize(s: string) {
@@ -102,12 +102,15 @@ export async function generateInterviewReport(
   }));
   let skills;
   try {
-    skills = scoreSkills(skillEvidence, input, sources);
+    skills = compareSkills(skillEvidence, input, sources);
   } catch {
-    // Repair only the evidence. Preserve the existing unavailable state if repair fails.
-    skills = await analyzeSkills(input, sources, run).catch(() => null);
+    // Keep the overview even if only the local job comparison is available.
+    skills = await analyzeSkills(input, sources, run).catch(() => {
+      const local = compareSkills({ requirements: [] }, input, sources);
+      return local.count ? local : null;
+    });
   }
-  const skillAnalysis = !skills ? "unavailable" : skills.count ? "complete" : "unspecified";
+  const skillAnalysis = !skills ? "unavailable" : skills.partial ? "partial" : skills.count ? "complete" : "unspecified";
   const projects = sources.map(project => ({
     name: project.name, skillGaps: skills?.projects.get(project.name) ?? [],
   }));

@@ -245,3 +245,51 @@ test("transient upstream failures get one retry, permanent errors get none", asy
     assert.equal(delays.length, calls - 1);
   }
 });
+
+test("empty extraction still compares explicit JD skills with the resume without another call", async () => {
+  let calls = 0;
+  const result = await generateInterviewReport({
+    resume: "Built a React.js frontend with JavaScript and NoSQL.\nSkills: Docker",
+    jobDescription: "Required: React, Java, SQL, Docker. AWS preferred. Redis not required. Angular or Vue.",
+    selfDescription: "",
+  }, async () => { calls++; return JSON.stringify(report(10, 10)); });
+  assert.equal(calls, 1);
+  assert.deepEqual(result.skillGaps.map(g => [g.skill, g.level, g.severity]), [
+    ["Java", "unverified", "high"], ["SQL", "unverified", "high"],
+    ["Docker", "listed", "medium"], ["AWS", "unverified", "low"],
+  ]);
+  assert.equal(result.skillGaps[2].evidence, "Skills: Docker");
+  assert.equal(result.skillGaps[0].jobQuote, "Required: React, Java, SQL, Docker.");
+});
+
+test("a bad quote and failed repair do not hide a valid non-technical gap", async () => {
+  const req = { skill: "mentoring", jobQuote: "Requires mentoring", priority: "required",
+    target: "applied", evidence: [], action: "Coach a teammate.", relevantProjects: [] };
+  const result = await generateInterviewReport({ ...input, jobDescription: req.jobQuote },
+    async kind => kind === "skill_evidence" ? "{}" : JSON.stringify({
+      ...report(10, 10), skillEvidence: { requirements: [req, { ...req, skill: "imaginary" }] },
+    }));
+  assert.equal(result.skillAnalysis, "partial");
+  assert.deepEqual(result.skillGaps.map(g => g.skill), ["mentoring"]);
+});
+
+test("a skills list alone cannot prove applied experience even when the model says it does", async () => {
+  const result = await generateInterviewReport({ ...input, resume: "Skills: Docker", jobDescription: "Docker required" },
+    async () => JSON.stringify({ ...report(10, 10), skillEvidence: { requirements: [{
+      skill: "Docker", jobQuote: "Docker required", priority: "required", target: "applied",
+      evidence: [{source: "resume", quote: "Skills: Docker", level: "applied"}],
+      action: "Containerize the app.", relevantProjects: [],
+    }] } }));
+  assert.equal(result.skillGaps[0].level, "listed");
+});
+
+test("unsupported project context preserves the overall requirement", async () => {
+  const result = await generateInterviewReport({ ...input, jobDescription: "Report writing required" },
+    async () => JSON.stringify({ ...report(10, 10), skillEvidence: { requirements: [{
+      skill: "Report writing", jobQuote: "Report writing required", priority: "required", target: "applied",
+      evidence: [], action: "Draft a report.", relevantProjects: [{ name: "Unknown", context: "invented", action: "Draft." }],
+    }] } }));
+  assert.equal(result.skillGaps[0].skill, "Report writing");
+  assert.equal(result.skillAnalysis, "partial");
+  assert.deepEqual(result.projects, []);
+});

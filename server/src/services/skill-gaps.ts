@@ -28,6 +28,7 @@ type Input = { resume: string; jobDescription: string; selfDescription: string }
 type Project = { name: string; excerpts: string[] };
 
 const compact = (s: string) => s.replace(/\s+/g, " ").trim();
+const skillList = /^(?:(?:technical|core|programming) )?(?:skills|technologies|tech stack|tools|languages|frameworks)\s*:/i;
 const strength = { related: 0, listed: 1, applied: 2, advanced: 3 };
 const importance = { required: 3, role: 2, preferred: 1 };
 const targets = { listed: "familiarity", applied: "hands-on use", advanced: "advanced use" };
@@ -108,6 +109,9 @@ export function scoreSkills(raw: unknown, input: Input, projects: Project[]) {
     req.action = checkedText(req.action, 400);
     for (const item of req.evidence) {
       item.quote = checkedText(item.quote, 500, item.source === "resume" ? input.resume : input.selfDescription);
+      if (item.level !== "related" && (skillList.test(item.quote) || skillKey(item.quote) === skillKey(req.skill))) {
+        item.level = "listed";
+      }
     }
     for (const scope of req.relevantProjects) {
       const project = projects.find(p => p.name === scope.name);
@@ -141,7 +145,84 @@ export function scoreSkills(raw: unknown, input: Input, projects: Project[]) {
   };
 }
 
+// Backstop for named technologies omitted by the model. Leave ambiguous clauses
+// and equivalent experience to the semantic comparison.
+const technologies = [
+  "React", "React.js", "ReactJS", "Angular", "Vue", "Next.js", "JavaScript", "JS",
+  "TypeScript", "TS", "Node.js", "NodeJS", "Express.js", "HTML", "CSS", "Redux",
+  "Java", "Python", "PHP", "C++", "C#", "SQL", "Postgres", "PostgreSQL", "MySQL",
+  "MongoDB", "Redis", "Docker", "Kubernetes", "K8s", "AWS", "Amazon Web Services",
+  "Azure", "Git", "GraphQL", "Jest", "Playwright", "CI/CD", "Linux", "Spring Boot",
+];
+const mentions = (text: string, term: string) => containsQuote(text.toLowerCase(), term.toLowerCase());
+
+function supplement(input: Input, verified: Requirement[]) {
+  const extra: Requirement[] = [];
+  const lines = input.resume.split(/\r?\n/).map(compact);
+  let heading: Requirement["priority"] = "role";
+  for (const part of input.jobDescription.split(/\r?\n|(?<=[.!?;])\s+/)) {
+    const jobQuote = compact(part);
+    if (/^(?:required|requirements|must.have|essential)(?: skills)?\s*:?$/i.test(jobQuote)) heading = "required";
+    if (/^(?:preferred|nice.to.have|optional)(?: skills)?\s*:?$/i.test(jobQuote)) heading = "preferred";
+    if (/^responsibilities\s*:?$/i.test(jobQuote)) heading = "role";
+    if (!jobQuote || jobQuote.length > 500 ||
+      /\b(or|either|no|not|without|unnecessary|instead|benefits|our stack|we use|we offer|training provided)\b/i.test(jobQuote)) continue;
+    const priority = /\b(preferred|optional|nice.to.have|a plus|bonus)\b/i.test(jobQuote) ? "preferred"
+      : /\b(required|must|requires?|essential|requirements)\b/i.test(jobQuote) ? "required" : heading;
+    for (const term of technologies) {
+      if (!mentions(jobQuote, term)) continue;
+      const key = skillKey(term);
+      const aliases = technologies.filter(t => skillKey(t) === key);
+      const hasSkill = (s: string) => aliases.some(alias => mentions(s, alias));
+      if (verified.some(req => hasSkill(req.skill)) || hasSkill(input.selfDescription)) continue;
+      const matches = lines.filter(hasSkill);
+      if (matches.some(line => !skillList.test(line) || line.length > 500)) continue;
+      const start = jobQuote.toLowerCase().indexOf(term.toLowerCase());
+      const skill = jobQuote.slice(start, start + term.length);
+      const quote = matches[0];
+      extra.push({
+        skill, jobQuote, priority, relevantProjects: [],
+        target: /\b(familiarity|awareness|basic knowledge)\b/i.test(jobQuote) ? "listed" : "applied",
+        evidence: quote ? [{ quote, source: "resume", level: "listed" }] : [],
+        action: "Build a small feature using " + skill + ". Test one failure case and explain your implementation decisions.",
+      });
+    }
+  }
+  return extra;
+}
+
+export function compareSkills(raw: unknown, input: Input, projects: Project[]) {
+  const rows = z.object({ requirements: z.array(z.unknown()) }).parse(raw).requirements;
+  const verified: Requirement[] = [];
+  let partial = false;
+  for (const row of rows) {
+    try {
+      const req = requirement.parse(row);
+      // Project attribution is optional. Preserve the resume comparison even
+      // if a project was omitted from the overview or an excerpt was rewritten.
+      req.relevantProjects = req.relevantProjects.filter(scope => {
+        const project = projects.find(p => p.name === scope.name);
+        const context = compact(scope.context);
+        const valid = context.length > 0 && context.length <= 500 &&
+          compact(scope.action).length > 0 && compact(scope.action).length <= 400 &&
+          project?.excerpts.some(text => containsQuote(text, context));
+        if (!valid) partial = true;
+        return valid;
+      });
+      scoreSkills({ requirements: [req] }, input, projects);
+      verified.push(req);
+    } catch {
+      // One unsupported quote must not invalidate unrelated requirements.
+      partial = true;
+    }
+  }
+  if (rows.length && !verified.length) throw Error("No verifiable skill evidence");
+  const extra = supplement(input, verified);
+  const result = scoreSkills({ requirements: [...verified, ...extra] }, input, projects);
+  return { ...result, partial: partial || (!verified.length && extra.length > 0) };
+}
+
 export function analyzeSkills(input: Input, projects: Project[], run: Complete) {
   return batch(run, "skill_evidence", skillEvidencePrompt, { ...input, projects }, skillEvidenceSchema,
-    raw => scoreSkills(raw, input, projects));
+    raw => compareSkills(raw, input, projects));
 }

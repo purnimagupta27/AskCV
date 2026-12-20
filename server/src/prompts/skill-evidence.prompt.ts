@@ -3,6 +3,7 @@ Extract job requirements and supporting evidence. Do not assign severity or scor
 Read all inputs before classifying. Return an empty requirements array for a vague job with no
 specific skills. Do not infer a generic tech stack from a title.
 
+Include every explicit requirement even when the resume has no match. A missing skill needs an empty evidence array, never omission. A skill name alone cannot prove hands-on experience.
 For each distinct job skill or concrete responsibility:
 - Copy a short exact jobQuote from jobDescription. For skill use an exact phrase inside that
   quote, e.g. "write automated tests" or "React or Vue", not a paraphrase or inferred tool.
