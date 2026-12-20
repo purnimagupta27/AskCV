@@ -5,8 +5,10 @@ specific skills. Do not infer a generic tech stack from a title.
 
 Include every explicit requirement even when the resume has no match. A missing skill needs an empty evidence array, never omission. A skill name alone cannot prove hands-on experience.
 For each distinct job skill or concrete responsibility:
-- Copy a short exact jobQuote from jobDescription. For skill use an exact phrase inside that
-  quote, e.g. "write automated tests" or "React or Vue", not a paraphrase or inferred tool.
+- Copy a short exact jobQuote from jobDescription. For skill choose the shortest meaningful
+  skill or tool name in that quote. For "Create and upload product pages on the WordPress
+  website", use "WordPress". Keep the full duty in jobQuote only. If no tool is named,
+  choose a short phrase such as "automated tests". Never infer a tool.
   Exclude benefits, qualifications unrelated to skills, negated requirements and employer background.
   Combine synonyms. Treat alternatives (e.g. React OR Vue) as one requirement satisfied by either.
   Split independent skills joined by AND. Repetition does not change priority.
@@ -24,6 +26,4 @@ For each distinct job skill or concrete responsibility:
   described by an excerpt. Copy the supplied project name and a short exact excerpt as context.
   A UI component can justify UI testing practice, not database tuning. Never assign all requirements
   to all projects by default. Use [] when irrelevant.
-- Give a short, specific action with a checkable outcome for the role and a tailored action for each
-  relevant project. Phrase suggestions as practice, never as claims about completed work.
-Keep quotes under 500 characters, actions under 400 and skill names under 100. No personal data.`;
+Keep practice tasks in the preparation plan. Keep quotes under 500 characters and skill names under 100. No personal data.`;

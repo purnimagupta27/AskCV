@@ -13,11 +13,9 @@ const requirement = z.object({
   priority: z.enum(["required", "role", "preferred"]),
   target: z.enum(["listed", "applied", "advanced"]),
   evidence: z.array(evidence),
-  action: z.string(),
   relevantProjects: z.array(z.object({
     name: z.string(),
     context: z.string(),
-    action: z.string(),
   })),
 });
 // Groq only needs to return resume quotes. Older responses can include an
@@ -36,13 +34,6 @@ const compact = (s: string) => s.replace(/\s+/g, " ").trim();
 const skillList = /^(?:(?:technical|core|programming) )?(?:skills|technologies|tech stack|tools|languages|frameworks)\s*:/i;
 const strength = { related: 0, listed: 1, applied: 2, advanced: 3 };
 const importance = { required: 3, role: 2, preferred: 1 };
-const targets = { listed: "familiarity", applied: "hands-on use", advanced: "advanced use" };
-const descriptions = {
-  related: "The example shows related experience only.",
-  listed: "The skill is mentioned without a concrete example.",
-  applied: "The example shows hands-on use, but the role asks for more depth.",
-  advanced: "The example shows advanced use.",
-};
 
 // A substring inside a different skill (SQL in NoSQL, Java in JavaScript)
 // must not pass as a standalone quotation.
@@ -75,7 +66,29 @@ function strongest(items: Evidence[]) {
     !best || strength[item.level] > strength[best.level] ? item : best, undefined);
 }
 
-function assess(req: Requirement, project?: Project) {
+function gapReason(req: Requirement, local: Evidence | undefined, resume: string, project?: Project) {
+  const subject = project ? "This project description" : "Your resume";
+  const skill = req.skill;
+  const preferred = req.priority === "preferred";
+  const tool = technologies.some(term => skillKey(term) === skillKey(skill));
+  const task = /^(?:build|create|manage|maintain|write|develop|design|work|use|test|implement|lead|support|handle|deploy|analyze|analyse)\s/i.test(skill);
+  const experience = (req.target === "advanced" ? "advanced " : "") + skill + (tool ? " experience" : "");
+  if (local?.level === "listed" && !preferred && req.target !== "advanced") {
+    return subject + " lists " + skill + ", but it doesn’t show how you used it.";
+  }
+  const wanted = task
+    ? (preferred ? "The employer prefers candidates who can " : "The job asks you to ") + skill[0]!.toLowerCase() + skill.slice(1)
+    : "The job " + (preferred ? "prefers " : "asks for ") + experience;
+  const source = subject.toLowerCase();
+  if (local?.level === "applied") return wanted + ", but " + source + " doesn’t show that level of experience.";
+  if (local?.level === "listed") return wanted + ", but " + source + " only lists it.";
+  if (local?.level === "related") return wanted + ", but " + source + " only shows related work.";
+  const text = project ? project.excerpts.join(" ") : resume;
+  if (mentions(text, skill)) return wanted + ", but " + source + " doesn’t give a clear example.";
+  return wanted + ", but " + source + (task ? " doesn’t show that work." : " doesn’t mention it.");
+}
+
+function assess(req: Requirement, resume: string, project?: Project) {
   const scope = project && req.relevantProjects.find(p => p.name === project.name);
   if (project && !scope) return;
   const overall = strongest(req.evidence);
@@ -92,16 +105,12 @@ function assess(req: Requirement, project?: Project) {
   const priority = importance[req.priority];
   const rank = Math.max(1, priority - (partial ? 1 : 0));
   const severity = rank === 3 ? "high" : rank === 2 ? "medium" : "low";
-  const reason = local ? descriptions[local.level] : project
-    ? "This project's resume excerpts don't show the requested skill."
-    : "No supporting example was found in the resume.";
   return {
     skill: req.skill, severity, priority: req.priority, target: req.target,
     jobQuote: req.jobQuote, context: scope?.context ?? "",
     evidence: local?.quote ?? "", source: local ? "resume" : "none",
     level: local?.level ?? "unverified",
-    reason: "The role calls for " + targets[req.target] + ". " + reason,
-    action: scope?.action ?? req.action,
+    reason: gapReason(req, local, resume, project),
     rank, distance: target - (local ? strength[local.level] : -1),
   };
 }
@@ -110,8 +119,7 @@ export function scoreSkills(raw: unknown, input: Input, projects: Project[]) {
   const merged = new Map<string, Requirement>();
   for (const req of z.object({ requirements: z.array(parsedRequirement) }).parse(raw).requirements) {
     req.jobQuote = checkedText(req.jobQuote, 500, input.jobDescription);
-    req.skill = checkedText(req.skill, 100, req.jobQuote);
-    req.action = checkedText(req.action, 400);
+    req.skill = shortSkill(checkedText(req.skill, 100, req.jobQuote));
     for (const item of req.evidence) {
       item.quote = checkedText(item.quote, 500, input.resume);
       if (item.level !== "related" && (skillList.test(item.quote) || skillKey(item.quote) === skillKey(req.skill))) {
@@ -124,7 +132,6 @@ export function scoreSkills(raw: unknown, input: Input, projects: Project[]) {
       if (!project?.excerpts.some(s => containsQuote(s, scope.context))) {
         throw Error("Unknown project or unsupported context");
       }
-      scope.action = checkedText(scope.action, 400);
     }
     const key = skillKey(req.skill);
     const previous = merged.get(key);
@@ -138,7 +145,7 @@ export function scoreSkills(raw: unknown, input: Input, projects: Project[]) {
     } else merged.set(key, req);
   }
   const gaps = (project?: Project) => Array.from(merged.values())
-    .map(req => assess(req, project))
+    .map(req => assess(req, input.resume, project))
     .filter(gap => gap !== undefined)
     .sort((a, b) => b.rank - a.rank || importance[b.priority] - importance[a.priority] ||
       b.distance - a.distance || a.skill.localeCompare(b.skill))
@@ -157,9 +164,20 @@ const technologies = [
   "TypeScript", "TS", "Node.js", "NodeJS", "Express.js", "HTML", "CSS", "Redux",
   "Java", "Python", "PHP", "C++", "C#", "SQL", "Postgres", "PostgreSQL", "MySQL",
   "MongoDB", "Redis", "Docker", "Kubernetes", "K8s", "AWS", "Amazon Web Services",
-  "Azure", "Git", "GraphQL", "Jest", "Playwright", "CI/CD", "Linux", "Spring Boot",
+  "Azure", "Git", "GraphQL", "Jest", "Playwright", "CI/CD", "Linux", "Spring Boot", "WordPress",
 ];
 const mentions = (text: string, term: string) => containsQuote(text.toLowerCase(), term.toLowerCase());
+
+// Models sometimes copy an entire duty into the skill field. Keep alternatives
+// intact and shorten only when one technology is unambiguous.
+function shortSkill(skill: string) {
+  if (skill.split(" ").length < 4 || /\b(or|either)\b/i.test(skill)) return skill;
+  const matches = technologies.filter(term => mentions(skill, term));
+  if (matches.length !== 1) return skill;
+  const term = matches[0]!;
+  const start = skill.toLowerCase().indexOf(term.toLowerCase());
+  return skill.slice(start, start + term.length);
+}
 
 function supplement(input: Input, verified: Requirement[]) {
   const extra: Requirement[] = [];
@@ -196,7 +214,6 @@ function supplement(input: Input, verified: Requirement[]) {
         skill, jobQuote, priority, relevantProjects: [],
         target: /\b(familiarity|awareness|basic knowledge)\b/i.test(jobQuote) ? "listed" : "applied",
         evidence: quote ? [{ quote, level: "listed" }] : [],
-        action: "Build a small feature using " + skill + ". Test one failure case and explain your implementation decisions.",
       });
     }
   }
@@ -210,13 +227,13 @@ export function compareSkills(raw: unknown, input: Input, projects: Project[]) {
   for (const row of rows) {
     try {
       const req = parsedRequirement.parse(row);
+      req.skill = shortSkill(checkedText(req.skill, 100, req.jobQuote));
       // Project attribution is optional. Preserve the resume comparison even
       // if a project was omitted from the overview or an excerpt was rewritten.
       req.relevantProjects = req.relevantProjects.filter(scope => {
         const project = projects.find(p => p.name === scope.name);
         const context = compact(scope.context);
         const valid = context.length > 0 && context.length <= 500 &&
-          compact(scope.action).length > 0 && compact(scope.action).length <= 400 &&
           project?.excerpts.some(text => containsQuote(text, context));
         if (!valid) partial = true;
         return valid;

@@ -20,6 +20,28 @@ const evidence = (quote, level, source = "resume") => ({ quote, level, source })
 const scope = { name: "Feed", context: "Saved posts in MongoDB.", action: "Model posts in SQL." };
 const assess = (...requirements) => scoreSkills({ requirements }, input, projects);
 
+test("a long WordPress duty becomes one clear sentence, even if extraction misses it", () => {
+  const jobQuote = "Create and upload product pages on the WordPress website";
+  const posting = { jobDescription: jobQuote, resume: "Built a catalog in React." };
+  const duty = { skill: jobQuote, jobQuote, priority: "role", target: "listed", evidence: [], relevantProjects: [] };
+  for (const requirements of [[duty], []]) {
+    const { overview } = compareSkills({ requirements }, posting, []);
+    assert.equal(overview.length, 1);
+    assert.equal(overview[0].skill, "WordPress");
+    assert.equal(overview[0].reason, "The job asks for WordPress experience, but your resume doesn’t mention it.");
+    assert.equal(overview[0].jobQuote, jobQuote);
+  }
+});
+
+test("simple reasons distinguish preferred skills, listed skills and advanced requirements", () => {
+  const [preferred] = assess(requirement("Docker", { priority: "preferred" })).overview;
+  assert.match(preferred.reason, /prefers Docker experience/);
+  const [listed] = assess(requirement("React", { evidence: [evidence("Skills: React.", "listed")] })).overview;
+  assert.equal(listed.reason, "Your resume lists React, but it doesn’t show how you used it.");
+  const [advanced] = assess(requirement("React", { target: "advanced", evidence: [evidence("Built a feed in React.", "applied")] })).overview;
+  assert.match(advanced.reason, /advanced React experience/);
+});
+
 test("rank by requirement strength and evidence, not repetition or model-provided severity", () => {
   const docker = requirement("Docker", { priority: "preferred", severity: "high" });
   const result = assess(docker, docker, docker,
