@@ -71,7 +71,7 @@ const preparationPlanSchema = new mongoose.Schema({
 
 
 const interviewReportSchema = new mongoose.Schema({
-    skillAnalysis: { type: String, enum: ['complete', 'unavailable', 'unspecified'] },
+    skillAnalysis: { type: String, enum: ['complete', 'partial', 'unavailable', 'unspecified'] },
     projects: [{
         _id: false,
         name: { type: String, required: true },
