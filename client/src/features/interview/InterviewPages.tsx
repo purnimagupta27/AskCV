@@ -261,11 +261,11 @@ function SkillGaps({ gaps, analysis }: { gaps: SkillGap[]; analysis: SkillAnalys
   if (analysis === "unavailable") return <p className="cv-muted">We couldn't check your skills. Please try again.</p>;
   if (analysis === "unspecified") return <p className="cv-muted">Paste the job's skill requirements to see what's missing.</p>;
   if (!gaps.length) return <p className="cv-muted">{analysis === "partial"
-    ? "We could only check part of the posting and found no gaps there."
+    ? "No gaps found in the requirements we could verify."
     : "No relevant gaps found."}</p>;
   return (
     <>
-      {analysis === "partial" && <p className="cv-muted">We could only check part of the job posting.</p>}
+      {analysis === "partial" && <p className="cv-muted">Some details couldn't be verified. These gaps may be incomplete.</p>}
       <ul className="cv-gaps">
         {gaps.map(({ skill, reason }) => {
           const start = reason.indexOf(skill);

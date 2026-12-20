@@ -19,8 +19,8 @@ async function main() {
     });
     await page.route("https://fonts.googleapis.com/**", (r) => r.abort());
     let calls = 0;
-    const gap = { skill: "Testing", reason: "Your resume lists Testing, but it doesn't show how you used it." };
-    const projectGap = { skill: "Testing", reason: "This project description lists Testing, but it doesn't show how you used it." };
+    const gap = { skill: "Testing", reason: "The job calls for Testing, but your resume gives no example of checking how the API responds to invalid input." };
+    const projectGap = { skill: "Testing", reason: "The job calls for Testing, but this project description gives no example of checking how the API responds to invalid input." };
     const projects = [{ name: "Planner", skillGaps: [projectGap] }, { name: "Weather app", skillGaps: [] }];
     const extraRequests = [];
     const signed = true;
@@ -88,6 +88,8 @@ async function main() {
     const filter = page.getByLabel("Skill gaps for");
     await filter.waitFor();
     assert.equal(await page.locator(".cv-gap").count(), 2);
+    assert.equal(await page.locator(".cv-gap").first().innerText(), gap.reason);
+    assert.equal(await page.locator(".cv-gap").first().evaluate(el => getComputedStyle(el).listStyleType), "disc");
     assert.equal(await page.locator(".cv-gap strong").last().innerText(), "WordPress");
     assert.equal(await page.locator(".cv-gap").last().innerText(), "The job asks for WordPress experience, but your resume doesn't mention it.");
     assert.equal(await page.locator(".cv-gap details, .cv-gap summary").count(), 0);

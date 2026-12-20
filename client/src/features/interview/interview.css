@@ -31,7 +31,8 @@
 .cv-card summary { font-weight: 600; cursor: pointer; }
 .cv-card details p { color: #4f584a; white-space: pre-wrap; }
 .cv-card details strong { display: block; }
-.cv-gaps { margin: 16px 0 20px; padding: 0; list-style: none; }
+.cv-gaps { margin: 16px 0 20px; padding-left: 1.15em; list-style: disc; }
+.cv-gap::marker { color: #59734a; }
 .cv-gap { color: #414d3c; line-height: 1.6; }
 .cv-gap + .cv-gap { margin-top: 12px; border-top: 1px solid #e2e6da; padding-top: 12px; }
 .cv-gap strong { color: #23351e; font-weight: 650; }

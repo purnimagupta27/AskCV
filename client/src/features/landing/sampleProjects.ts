@@ -48,8 +48,8 @@ export const projects = [
       {"skill":"Storage recovery","task":"Simulate a failed save.","check":"Reload after retry."},
     ],
     gaps: [
-      "The job asks for automated tests, but the planner description doesn't mention any tests.",
-      "The job requires keyboard access, but this project doesn't say whether you can use it without a mouse.",
+        "The job calls for automated tests, but the planner has no example of testing a task update.",
+        "Keyboard access is required, yet the project doesn't say whether users can add tasks without a mouse.",
     ],
   },
   {
@@ -95,8 +95,8 @@ export const projects = [
       {"skill":"Recover from errors","task":"Retry a failed request.","check":"The city input survives."},
     ],
     gaps: [
-      "The job asks for reliable API requests, but this project doesn't explain how it handles failed searches.",
-      "The job requires accessible forms, but the search example doesn't mention screen reader support.",
+        "The job asks for reliable API requests, but this project doesn't explain how it handles failed searches.",
+        "Accessible forms are required, yet the search example doesn't mention screen reader support.",
     ],
   },
 ];
