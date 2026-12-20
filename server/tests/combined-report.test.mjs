@@ -11,6 +11,21 @@ const report = (t, b) => ({
   projects: [], skillEvidence: { requirements: [] }, matchScore: 70, technicalQuestions: rows("Technical", t),
   behavioralQuestions: rows("Behavioral", b), skillGaps: [], preparationPlan: [],
 });
+test("project questions use resume bullets in the combined request", async () => {
+  const bullet = "Added infinite scrolling to the image feed.";
+  const candidate = { ...input, resume: "Gallery\n- " + bullet + "\nhttps://github.com/example/gallery" };
+  const calls = [];
+  const result = await generateInterviewReport(candidate, async (name, prompt, data) => {
+    calls.push(name);
+    assert.deepEqual(data, candidate);
+    assert.match(prompt, /specific resume bullet points/i);
+    assert.match(prompt, /ask what they used and why/i);
+    return JSON.stringify({ ...report(10, 10), projects: [{ name: "Gallery", excerpts: [bullet] }] });
+  });
+  assert.deepEqual(calls, ["interview_report"]);
+  assert.deepEqual(result.projects, [{ name: "Gallery", skillGaps: [] }]);
+});
+
 test("combined report retries five of each and returns ten of each", async () => {
   let calls = 0;
   const result = await generateInterviewReport(input, async () =>
