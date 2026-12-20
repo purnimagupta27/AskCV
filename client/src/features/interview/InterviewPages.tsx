@@ -9,7 +9,7 @@ import "./interview.css";
 type Question = { question: string; intention: string; answer: string };
 type SkillAnalysis = "partial" | "complete" | "unavailable" | "unspecified";
 const gapStatus = {
-  unverified: "No supporting example",
+  unverified: "Missing from resume",
   listed: "Listed without an example",
   related: "Related experience only",
   applied: "More depth required",
@@ -103,7 +103,7 @@ export function InterviewInput() {
     if (!resume || !job.trim()) {
       const missing = [
         !resume && "Resume: Upload your resume as a PDF using +.",
-        !job.trim() && "Job description: Add the role you're preparing for.",
+        !job.trim() && "Job description: Paste the company's requirements and responsibilities.",
       ].filter(Boolean);
       if (!job.trim()) editDescription(true);
       setError(`We couldn't process your request. Please add:\n${missing.join("\n")}`);
@@ -150,7 +150,7 @@ export function InterviewInput() {
     <main className="cv-shell cv-input">
       <section className="cv-intro">
         <h1>Prepare for your <em>next interview.</em></h1>
-        <p>Add your resume and job description. Get one set of interview questions and skill gaps by project. A self-description is optional.</p>
+        <p>Upload your resume and paste a company's job description to see which skills your resume is missing. An optional self-description helps personalize your interview practice.</p>
       </section>
       <form onSubmit={submit} aria-busy={busy}>
         <div className="cv-composer">
@@ -201,7 +201,7 @@ export function InterviewInput() {
               disabled={busy}
               rows={1}
               aria-label={editingJob ? "Job description" : "Self-description"}
-              placeholder={editingJob ? "Paste the job description." : "Tell us about yourself."}
+              placeholder={editingJob ? "Paste the company's job description here" : "Tell us about yourself."}
               value={editingJob ? job : about}
               onChange={(event) => {
                 if (editingJob) setJob(event.target.value);
@@ -275,21 +275,26 @@ export function InterviewResult() {
   );
 }
 
-function SkillGaps({ gaps, analysis }: { gaps: SkillGap[]; analysis: SkillAnalysis }) {
+function SkillGaps({ gaps, analysis, project }: { gaps: SkillGap[]; analysis: SkillAnalysis; project: boolean }) {
   if (analysis === "unavailable") return <p className="cv-muted">We couldn't verify the skill analysis. Try generating the report again.</p>;
   if (analysis === "unspecified") return <p className="cv-muted">No specific skill requirements were identified. Add responsibilities or required skills to the job description.</p>;
   if (analysis === "partial" && !gaps.length) return <p className="cv-muted">Only part of the job description could be verified. No gaps were confirmed in that part.</p>;
   if (!gaps.length) return <p className="cv-muted">No relevant gaps were identified from the available evidence.</p>;
+  const missing = gaps.filter(gap => gap.level === "unverified").length;
+  const weaker = gaps.length - missing;
   return (
     <>
-      <p className="cv-muted">{gaps.length} {gaps.length === 1 ? "gap" : "gaps"} between the job requirements and the experience shown.</p>
+      <p className="cv-gap-count">
+        <span><strong>{missing}</strong> {project ? "missing from this project" : "missing from resume"}</span>
+        <span><strong>{weaker}</strong> {weaker === 1 ? "needs" : "need"} stronger evidence</span>
+      </p>
       {analysis === "partial" && <p className="cv-muted">Partial comparison. Some requirements could not be verified.</p>}
       {gaps.map((gap, index) => (
         <details key={gap.skill} className="cv-gap" open={index === 0}>
           <summary>
             <span className={`cv-severity cv-${gap.severity}`}>{gap.severity} priority</span>
             {gap.skill}
-            <span className="cv-gap-status">{gapStatus[gap.level]}</span>
+            <span className="cv-gap-status">{project && gap.level === "unverified" ? "Missing from this project" : gapStatus[gap.level]}</span>
           </summary>
           {gap.jobQuote && <p><strong>Job description · {{ required: "Required", role: "Role responsibility", preferred: "Preferred" }[gap.priority]}</strong>“{gap.jobQuote}”</p>}
           {gap.context && gap.context !== gap.evidence && <p><strong>Relevant project work</strong>“{gap.context}”</p>}
@@ -305,6 +310,7 @@ function SkillGaps({ gaps, analysis }: { gaps: SkillGap[]; analysis: SkillAnalys
 
 function PracticeSections({ report }: { report: Report }) {
   const [scope, setScope] = useState("");
+  const [showTailorNote, setShowTailorNote] = useState(false);
   const projects = report.projects?.filter(project => Array.isArray(project.skillGaps)) ?? [];
   const selected = projects.find(project => project.name === scope);
   return (
@@ -319,7 +325,16 @@ function PracticeSections({ report }: { report: Report }) {
           </select>
         )}
         <div aria-live="polite">
-          <SkillGaps key={scope} gaps={selected?.skillGaps ?? report.skillGaps} analysis={report.skillAnalysis} />
+          <SkillGaps key={scope} gaps={selected?.skillGaps ?? report.skillGaps} analysis={report.skillAnalysis} project={!!selected} />
+        </div>
+        <div className="cv-tailor">
+          <button type="button" className="cv-button" aria-expanded={showTailorNote}
+            aria-controls="tailor-note" onClick={() => setShowTailorNote(open => !open)}>
+            Tailor my resume
+          </button>
+          <p id="tailor-note" className="cv-muted" hidden={!showTailorNote}>
+            Resume tailoring is coming soon. Your uploaded resume is unchanged.
+          </p>
         </div>
       </section>
       <section className="cv-card">

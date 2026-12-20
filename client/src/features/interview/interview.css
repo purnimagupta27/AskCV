@@ -33,6 +33,12 @@
 .cv-card details strong { display: block; }
 .cv-gap summary { display: flow-root list-item; }
 .cv-gap-status { display: block; color: #535e4f; font-size: .9rem; font-weight: 400; margin-top: 4px; }
+.cv-gap-count { display: flex; flex-wrap: wrap; gap: 8px 20px; font-size: .94rem; color: #4f584a; }
+.cv-gap-count strong { color: #26351f; font-size: 1.1rem; }
+.cv-tailor { padding-top: 18px; border-top: 1px solid #e2e6da; }
+.cv-tailor .cv-button { width: 100%; }
+.cv-tailor .cv-button:focus-visible { outline: 2px solid #647344; outline-offset: 3px; }
+.cv-tailor p { margin: 10px 0 0; font-size: .94rem; }
 .cv-gap .cv-severity { float: right; margin-left: 10px; font-weight: 500; }
 .cv-gap p:last-child { background: #eff3e8; padding: 12px 16px; border-radius: 10px; margin-bottom: 0; }
 .cv-severity { align-self: start; font-size: .8rem; border-radius: 20px; padding: 3px 9px; text-transform: capitalize; background: #e8efdf; color: #344729; }

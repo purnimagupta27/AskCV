@@ -61,7 +61,8 @@ async function main() {
         calls++;
         if (calls === 1) return reply({ message: "Temporarily unavailable" }, 503);
         return reply({ id: "combined", matchScore: 71, ...practice, skillAnalysis: "complete",
-          skillGaps: [gap, { skill: "SQL", severity: "low" }], projects }, 201);
+          skillGaps: [gap, { skill: "SQL", level: "unverified", priority: "preferred",
+            severity: "low", jobQuote: "SQL preferred" }], projects }, 201);
       }
       extraRequests.push(url);
       return reply({}, 404);
@@ -76,16 +77,26 @@ async function main() {
         mimeType: "application/pdf",
         buffer: Buffer.from("%PDF-1.4 synthetic"),
       });
-    await page.locator("textarea").fill("React developer");
+    const posting = "Frontend developer. Build React forms. Testing required. SQL preferred.";
+    await page.getByPlaceholder("Paste the company's job description here").fill(posting);
     await page.getByLabel("Generate interview report").click();
     await page.getByText("Temporarily unavailable").waitFor();
     await page.getByText("student.pdf").waitFor();
-    assert.equal(await page.locator("textarea").inputValue(), "React developer");
+    assert.equal(await page.locator("textarea").inputValue(), posting);
     assert.equal(calls, 1);
     await page.getByRole("button", { name: "Retry report" }).click();
     const filter = page.getByLabel("Skill gaps for");
     await filter.waitFor();
     assert.equal(await page.locator(".cv-gap").count(), 2);
+    await page.getByText("1 missing from resume", { exact: true }).waitFor();
+    await page.getByText("1 needs stronger evidence", { exact: true }).waitFor();
+    const tailor = page.getByRole("button", { name: "Tailor my resume" });
+    await tailor.click();
+    await page.getByText(/Resume tailoring is coming soon/).waitFor();
+    assert.equal(await tailor.getAttribute("aria-expanded"), "true");
+    await tailor.click();
+    assert.equal(await tailor.getAttribute("aria-expanded"), "false");
+    assert.equal(calls, 2);
     await filter.selectOption("Planner");
     assert.equal(await page.locator(".cv-gap").count(), 1);
     await page.getByText("Listed without an example").waitFor();

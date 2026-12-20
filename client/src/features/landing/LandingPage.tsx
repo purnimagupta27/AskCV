@@ -15,13 +15,13 @@ const chapters = ["Technical", "Behavioral", "Skill gaps", "Prep plan"];
 const features = [
   { title: "Technical questions", detail: "Explain how you built a feature, what broke and how you checked your fix.", color: styles.mint, chapter: 0 },
   { title: "Behavioral questions", detail: "Use real decisions from your projects to talk about feedback and teamwork.", color: styles.black, chapter: 1 },
-  { title: "Skill gap analysis", detail: "Compare your project with the role and see what to practice next.", color: styles.lavender, chapter: 2 },
+  { title: "Skill gap analysis", detail: "See which skills the job calls for and where your resume needs stronger examples.", color: styles.lavender, chapter: 2 },
   { title: "Daily prep plan", detail: "Practice one skill each day with a specific task and a way to check your work.", color: styles.lime, chapter: 3 },
 ];
 
 const steps = [
   ["Upload your resume", "Choose a text-based PDF up to 5 MB. Include each project and what you contributed."],
-  ["Describe your ideal job", "Paste a listing or describe the role, skills and responsibilities you want."],
+  ["Paste the job posting", "Copy the responsibilities, required skills and preferred qualifications from any company's listing."],
   ["Practice for the role", "Get a resume match score and practice questions. Check skill gaps across your resume or by project."],
 ];
 const practiceQuestions = [
@@ -42,8 +42,8 @@ const practiceQuestions = [
 const faqs = [
   ["How does AskCV cover my projects?", "AskCV finds projects in your resume and shows skill gaps for each one. You get one set of 10 technical and 10 behavioral questions with answers, plus a shared seven-day plan."],
   ["What kind of resume can I upload?", "Use a PDF up to 5 MB. Try selecting a line of text in the file. If you can't, export it from your document editor as a text-based PDF."],
-  ["How much of the job description should I include?", "Include the role, responsibilities and required skills. If you have the job listing, paste those sections directly."],
-  ["Do I need to write a self-description?", "It's optional. Use it to mention experience your resume leaves out, such as a project you're still building or a team you led."],
+  ["How much of the job description should I include?", "Paste the full posting or just the responsibilities, required skills and preferred qualifications. The company name is optional."],
+  ["Do I need to write a self-description?", "It's optional. It helps personalize interview practice. The skill comparison uses only your resume and the job posting."],
   ["What does the match score mean?", "It estimates how closely your resume matches the job description on a scale of 0 to 100. Use the skill gaps to decide what to practice. The score can't predict a hiring decision."],
 ];
 
@@ -211,7 +211,7 @@ export default function LandingPage() {
           <div>
             <small>Sample resume &middot; 2 projects</small>
             <h2 id="sample-title">Frontend developer intern</h2>
-            <p><b>Sample job description</b><br />I'm looking for a Frontend or Full-Stack Developer internship where I can work on real-world projects, build responsive web applications, improve my technical skills, and gain hands-on experience with modern technologies like React, TypeScript, and Node.js.</p>
+            <p><b>Sample job description</b><br />We're hiring a Frontend Developer Intern to build React interfaces. You'll integrate APIs, handle failed requests, and make forms accessible by keyboard and screen reader. Experience writing automated tests is required. TypeScript is a plus.</p>
             {projects.map(item => <p key={item.name}><b>{item.name}</b><br />{item.summary}</p>)}
             <p>Sample resume match <strong>82 / 100</strong></p>
             <meter data-reveal="" min="0" max="100" value="82" aria-label="Sample resume match" />
@@ -321,7 +321,7 @@ export default function LandingPage() {
         <section data-reveal="" className={styles.closing} aria-labelledby="closing-title">
           <div>
             <h2 id="closing-title">Ready to practice for your next interview?</h2>
-            <p>Upload your resume and describe your target role to get your interview questions.</p>
+            <p>Upload your resume and paste a company's job posting to get your interview questions.</p>
           </div>
           {start}
         </section>

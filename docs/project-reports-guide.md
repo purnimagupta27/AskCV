@@ -1,6 +1,6 @@
 # Combined interview report
 
-Upload a text-based resume PDF up to 5 MB and enter the target job description. A self-description is optional.
+Upload a text-based resume PDF up to 5 MB and paste a company's job posting. An excerpt with the responsibilities and qualifications is enough. The optional self-description can personalize interview practice.
 
 POST /api/interview/generate returns one match score, 10 technical and 10 behavioral questions with answers, skill gaps and one seven-day preparation plan.
 
@@ -8,7 +8,9 @@ Project questions use the bullet points in your resume. The job description help
 
 ## Skill gaps
 
-The backend detects projects in the resume and uses evidence from the report analysis to calculate gaps for the full resume and for each project. A gap indicates missing or weak evidence for the role. You may already have that skill.
+AskCV compares the employer's required skills, responsibilities and preferences against the resume. A skill mentioned only in the self-description still counts as missing from the resume. The results separate missing skills from skills that need stronger examples. You may already have those skills.
+
+The Tailor my resume button displays a coming-soon message. It leaves the uploaded document unchanged and sends no request.
 
 The report opens with Full resume selected. Select a project to see only its gaps. Changing the selection uses the saved report and makes no network request. Questions and the preparation plan stay the same.
 
