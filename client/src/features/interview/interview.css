@@ -147,3 +147,11 @@
   cursor: pointer;
 }
 .cv-gap-filter:focus-visible { outline: 2px solid #647344; outline-offset: 3px; }
+.cv-repo-input { display: grid; gap: 8px; margin-top: 20px; color: #3b4835; }
+.cv-repo-input span { font-weight: 600; font-size: .93rem; }
+.cv-repo-input input { min-width: 0; border: 1px solid #dde2d4; background: #fffefa; border-radius: 10px; font: inherit; color: inherit; padding: 12px 14px; }
+.cv-repo-input input:focus-visible { outline: 2px solid #647344; outline-offset: 2px; }
+.cv-repo-input small { color: #60695b; line-height: 1.5; }
+.cv-code-analysis { grid-column: 1 / -1; }
+.cv-code-analysis ul { padding-left: 20px; color: #4f584a; margin-bottom: 0; overflow-wrap: anywhere; }
+.cv-source-link { color: #38542d; overflow-wrap: anywhere; text-underline-offset: 3px; }

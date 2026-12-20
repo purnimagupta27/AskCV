@@ -50,6 +50,7 @@ async function main() {
             : null,
         );
       if (url.endsWith("/generate")) {
+        assert.match(request.postData() ?? "", /https:\/\/github\.com\/student\/planner/);
         const questions = (kind) => Array.from({ length: 10 }, (_, i) => ({
           question: kind + " question " + (i + 1), intention: "Reason", answer: "Example",
         }));
@@ -60,7 +61,12 @@ async function main() {
         };
         calls++;
         if (calls === 1) return reply({ message: "Temporarily unavailable" }, 503);
+        practice.technicalQuestions[0].codeSource = {
+          repository: "student/planner", commit: "a".repeat(40), path: "src/controllers/tasks.ts",
+          startLine: 1, endLine: 4,
+        };
         return reply({ id: "combined", matchScore: 71, ...practice, skillAnalysis: "complete",
+          codeAnalysis: { repositories: [{ repository: "student/planner", status: "cached" }], retrievedChunks: 1, usedChunks: 1 },
           skillGaps: [gap, { skill: "SQL", severity: "low" }], projects }, 201);
       }
       extraRequests.push(url);
@@ -77,14 +83,21 @@ async function main() {
         buffer: Buffer.from("%PDF-1.4 synthetic"),
       });
     await page.locator("textarea").fill("React developer");
+    await page.getByPlaceholder("https://github.com/owner/project").fill("https://github.com/student/planner");
     await page.getByLabel("Generate interview report").click();
     await page.getByText("Temporarily unavailable").waitFor();
     await page.getByText("student.pdf").waitFor();
     assert.equal(await page.locator("textarea").inputValue(), "React developer");
+    assert.equal(await page.getByPlaceholder("https://github.com/owner/project").inputValue(), "https://github.com/student/planner");
     assert.equal(calls, 1);
     await page.getByRole("button", { name: "Retry report" }).click();
     const filter = page.getByLabel("Skill gaps for");
     await filter.waitFor();
+    await page.getByText(/Existing index reused/).waitFor();
+    await page.getByText("Technical question 1", { exact: true }).click();
+    const source = page.getByRole("link", {name: "student/planner/src/controllers/tasks.ts:1"});
+    await source.waitFor();
+    assert.equal(await source.getAttribute("href"), "https://github.com/student/planner/blob/" + "a".repeat(40) + "/src/controllers/tasks.ts#L1-L4");
     assert.equal(await page.locator(".cv-gap").count(), 2);
     await filter.selectOption("Planner");
     assert.equal(await page.locator(".cv-gap").count(), 1);

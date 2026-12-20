@@ -6,7 +6,8 @@ import { useAppSelector } from "../../utils/auth-store";
 import { SignOutButton } from "../auth/components/SignOutButton";
 import "./interview.css";
 
-type Question = { question: string; intention: string; answer: string };
+type CodeSource = { repository: string; commit: string; path: string; startLine: number; endLine: number };
+type Question = { question: string; intention: string; answer: string; codeSource?: CodeSource };
 type SkillAnalysis = "partial" | "complete" | "unavailable" | "unspecified";
 const gapStatus = {
   unverified: "No supporting example",
@@ -40,6 +41,11 @@ type Report = Practice & {
   id: string;
   matchScore: number;
   projects: Project[];
+  codeAnalysis?: {
+    repositories: { repository: string; status: "indexed" | "cached" | "unavailable" }[];
+    retrievedChunks: number;
+    usedChunks: number;
+  };
 };
 
 export function InterviewLayout() {
@@ -74,6 +80,7 @@ export function InterviewInput() {
   const [resume, setResume] = useState<File>();
   const [job, setJob] = useState("");
   const [about, setAbout] = useState("");
+  const [repositoryLinks, setRepositoryLinks] = useState("");
   const [editingJob, setEditingJob] = useState(true);
   const [busy, setBusy] = useState(false);
   const [slow, setSlow] = useState(false);
@@ -113,6 +120,7 @@ export function InterviewInput() {
     data.set("resume", resume);
     data.set("jobDescription", job.trim());
     data.set("selfDescription", about.trim());
+    if (repositoryLinks.trim()) data.set("repositoryLinks", repositoryLinks.trim());
     setError("");
     setBusy(true);
     const timer = window.setTimeout(() => setSlow(true), 15000);
@@ -214,6 +222,13 @@ export function InterviewInput() {
             </button>
           </div>
         </div>
+        <label className="cv-repo-input">
+          <span>GitHub repositories (optional)</span>
+          <input type="text" disabled={busy} value={repositoryLinks} maxLength={2000}
+            onChange={event => setRepositoryLinks(event.target.value)}
+            placeholder="https://github.com/owner/project" />
+          <small>Links in your PDF are detected automatically. You can also add up to 3 public repository links separated by spaces.</small>
+        </label>
         {error && <p className="auth-error" role="alert">{error}</p>}
         {error && retryable && resume && job.trim() && !busy && (
           <div>
@@ -230,6 +245,17 @@ export function InterviewInput() {
   );
 }
 
+function SourceLink({ source }: { source: CodeSource }) {
+  if (!/^[a-z0-9-]+\/[a-z0-9_.-]+$/i.test(source.repository) || !/^[a-f0-9]{40}$/.test(source.commit)) return null;
+  const path = source.path.split("/").map(encodeURIComponent).join("/");
+  const href = `https://github.com/${source.repository}/blob/${source.commit}/${path}#L${source.startLine}-L${source.endLine}`;
+  return <p><strong>GitHub code reference</strong>
+    <a className="cv-source-link" href={href} target="_blank" rel="noopener noreferrer">
+      {source.repository}/{source.path}:{source.startLine}
+    </a>
+  </p>;
+}
+
 function Questions({ title, items }: { title: string; items: Question[] }) {
   return (
     <section className="cv-card">
@@ -240,6 +266,7 @@ function Questions({ title, items }: { title: string; items: Question[] }) {
           <summary>{item.question}</summary>
           <p><strong>What it tests</strong> {item.intention}</p>
           <p><strong>Suggested answer</strong> {item.answer}</p>
+          {item.codeSource && <SourceLink source={item.codeSource} />}
         </details>
       ))}
     </section>
@@ -270,6 +297,20 @@ export function InterviewResult() {
         <p><strong>{report.matchScore}</strong> / 100</p>
         <meter aria-label="Resume match score" min={0} max={100} value={report.matchScore} />
       </section>
+      {report.codeAnalysis && (
+        <section className="cv-card cv-code-analysis">
+          <h2>GitHub analysis</h2>
+          <p className="cv-muted">{report.codeAnalysis.usedChunks
+            ? "Some technical questions reference retrieved code. Only selected source files were analyzed."
+            : report.codeAnalysis.repositories.length
+              ? "No code references were used. Your questions are based on the resume and job description."
+              : "No valid GitHub repository links were found. Your resume report is still available."}</p>
+          <ul>{report.codeAnalysis.repositories.map(repo => (
+            <li key={repo.repository}><strong>{repo.repository}</strong> — {repo.status === "unavailable"
+              ? "Code unavailable" : repo.status === "cached" ? "Existing index reused" : "Source indexed"}</li>
+          ))}</ul>
+        </section>
+      )}
       <PracticeSections key={report.id} report={report} />
     </main>
   );
