@@ -1,6 +1,11 @@
 import mongoose from 'mongoose';
 
+const codeSourceSchema = new mongoose.Schema({
+    repository: String, commit: String, path: String, startLine: Number, endLine: Number,
+}, {_id: false});
+
 const technicalQuestionSchema = new mongoose.Schema({
+    codeSource: codeSourceSchema,
     question: {
         type: String,
         required: [true, 'Question is required']
@@ -71,6 +76,11 @@ const preparationPlanSchema = new mongoose.Schema({
 
 
 const interviewReportSchema = new mongoose.Schema({
+    codeAnalysis: new mongoose.Schema({
+        repositories: [{ _id: false, repository: String, status: { type: String, enum: ['indexed', 'cached', 'unavailable'] } }],
+        retrievedChunks: Number,
+        usedChunks: Number,
+    }, {_id: false}),
     skillAnalysis: { type: String, enum: ['complete', 'partial', 'unavailable', 'unspecified'] },
     projects: [{
         _id: false,

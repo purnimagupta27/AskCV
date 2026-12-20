@@ -1,5 +1,6 @@
 import type { Request } from "express";
 import { PDFParse } from "pdf-parse";
+import { extractRepositories } from "./github.service.js";
 
 export class InputError extends Error {
   constructor(public errors: Record<string, string>) {
@@ -38,11 +39,17 @@ export async function readResumeInput(req: Request) {
   }
 
   let pages: string[];
+  let repositoryLinks = "";
   let parser: PDFParse | undefined;
   try {
     parser = new PDFParse({ data: new Uint8Array(resumeFile.buffer) });
     const result = await parser.getText();
     pages = result.pages.map((page) => page.text);
+    // A PDF may display only "GitHub" while its link lives in an annotation.
+    // Metadata extraction is optional; never invalidate readable resume text.
+    const info = await parser.getInfo({ parsePageInfo: true }).catch(() => undefined);
+    repositoryLinks = extractRepositories(info?.pages.flatMap(page => page.links.map(link => link.url)).join("\n") ?? "")
+      .map(repository => "https://github.com/" + repository).join("\n");
   } catch {
     throw new InputError({
       resume: "We couldn't read this PDF. Try exporting your resume as a new PDF.",
@@ -58,5 +65,5 @@ export async function readResumeInput(req: Request) {
     });
   }
 
-  return { pages, resumeText, selfDescription, jobDescription };
+  return { pages, resumeText, selfDescription, jobDescription, repositoryLinks };
 }
