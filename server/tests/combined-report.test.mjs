@@ -60,7 +60,7 @@ test("one combined report groups repeated mentions and covers each detected proj
         { name: "Weather", excerpts: ["Weather"] },
       ], skillEvidence: { requirements: [{
         skill: "Testing", jobQuote: "Testing required", priority: "required", target: "applied",
-        evidence: [], action: "Write an API test.",
+        evidence: [], example: "checking how the API responds to invalid input",
         relevantProjects: [{ name: "Planner", context: "API", action: "Test the Planner API." }],
       }] } });
     };
@@ -71,7 +71,7 @@ test("one combined report groups repeated mentions and covers each detected proj
   assert.equal(result.behavioralQuestions.length, 10);
   assert.equal(result.skillAnalysis, "complete");
   assert.equal(result.skillGaps[0].severity, "high");
-  assert.equal(result.projects[0].skillGaps[0].reason, "The job asks for Testing, but this project description doesn’t mention it.");
+  assert.equal(result.projects[0].skillGaps[0].reason, "The job calls for Testing, but this project description gives no example of checking how the API responds to invalid input.");
   assert.equal(result.projects[0].skillGaps[0].jobQuote, "Testing required");
   assert.equal(result.projects[0].skillGaps[0].context, "API");
   assert.deepEqual(result.projects[1].skillGaps, []);
