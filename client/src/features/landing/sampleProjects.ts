@@ -48,24 +48,8 @@ export const projects = [
       {"skill":"Storage recovery","task":"Simulate a failed save.","check":"Reload after retry."},
     ],
     gaps: [
-      {
-        skill: "Component testing", priority: "High",
-        evidence: "The role asks for automated tests. The resume lists filters but gives no example of testing edits in a filtered list.",
-        task: "Create two tasks with the same title and different deadlines. Finish one, filter by Completed and delete it.",
-        check: "An automated test confirms that the other deadline still appears under All.",
-      },
-      {
-        skill: "Keyboard accessibility", priority: "High",
-        evidence: "The role requires keyboard access. The project description does not explain how focus moves after deleting a task.",
-        task: "Use only Tab, Enter and Space to add, finish and delete a task. Move focus to the next task or the input after deletion.",
-        check: "You can finish the entire flow without a mouse and always see which control has focus.",
-      },
-      {
-        skill: "Storage recovery", priority: "Medium",
-        evidence: "The planner saves to the browser, but the role also expects useful error messages when saving fails.",
-        task: "Simulate a failed write by making the storage function throw. Keep the edited task on screen and offer Retry.",
-        check: "The task stays visible, the warning clears after a successful retry and a reload restores the task.",
-      },
+      "The job asks for automated tests, but the planner description doesn't mention any tests.",
+      "The job requires keyboard access, but this project doesn't say whether you can use it without a mouse.",
     ],
   },
   {
@@ -111,24 +95,8 @@ export const projects = [
       {"skill":"Recover from errors","task":"Retry a failed request.","check":"The city input survives."},
     ],
     gaps: [
-      {
-        skill: "Async request handling", priority: "High",
-        evidence: "The role requires reliable API integration. The resume mentions city search but gives no evidence of handling responses that arrive out of order.",
-        task: "Delay the first city request, search for a second city and let the first request finish last. Ignore stale results.",
-        check: "The second city and its forecast remain visible after both requests finish.",
-      },
-      {
-        skill: "API error testing", priority: "High",
-        evidence: "The role asks for automated tests. A successful forecast alone does not show how the app handles an outage.",
-        task: "Mock a server error followed by a successful response. Test the Retry button without typing the city again.",
-        check: "The test finds an error message first, then the correct forecast with the error cleared.",
-      },
-      {
-        skill: "Accessible search", priority: "Medium",
-        evidence: "The job calls for accessible forms. The resume describes city suggestions without mentioning keyboard or screen reader support.",
-        task: "Label the search field, announce the result count and support arrow keys, Enter and Escape in suggestions.",
-        check: "A keyboard user can select the second city and a screen reader announces its name and forecast.",
-      },
+      "The job asks for reliable API requests, but this project doesn't explain how it handles failed searches.",
+      "The job requires accessible forms, but the search example doesn't mention screen reader support.",
     ],
   },
 ];

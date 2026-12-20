@@ -8,25 +8,7 @@ import "./interview.css";
 
 type Question = { question: string; intention: string; answer: string };
 type SkillAnalysis = "partial" | "complete" | "unavailable" | "unspecified";
-const gapStatus = {
-  unverified: "Missing from resume",
-  listed: "Listed without an example",
-  related: "Related experience only",
-  applied: "More depth required",
-  advanced: "Advanced experience",
-};
-type SkillGap = {
-  level: keyof typeof gapStatus;
-  skill: string;
-  severity: "low" | "medium" | "high";
-  priority: "required" | "role" | "preferred";
-  reason: string;
-  jobQuote: string;
-  context: string;
-  source: "resume" | "self" | "none";
-  evidence: string;
-  action: string;
-};
+type SkillGap = { skill: string; reason: string };
 type Practice = {
   technicalQuestions: Question[];
   behavioralQuestions: Question[];
@@ -275,35 +257,25 @@ export function InterviewResult() {
   );
 }
 
-function SkillGaps({ gaps, analysis, project }: { gaps: SkillGap[]; analysis: SkillAnalysis; project: boolean }) {
-  if (analysis === "unavailable") return <p className="cv-muted">We couldn't verify the skill analysis. Try generating the report again.</p>;
-  if (analysis === "unspecified") return <p className="cv-muted">No specific skill requirements were identified. Add responsibilities or required skills to the job description.</p>;
-  if (analysis === "partial" && !gaps.length) return <p className="cv-muted">Only part of the job description could be verified. No gaps were confirmed in that part.</p>;
-  if (!gaps.length) return <p className="cv-muted">No relevant gaps were identified from the available evidence.</p>;
-  const missing = gaps.filter(gap => gap.level === "unverified").length;
-  const weaker = gaps.length - missing;
+function SkillGaps({ gaps, analysis }: { gaps: SkillGap[]; analysis: SkillAnalysis }) {
+  if (analysis === "unavailable") return <p className="cv-muted">We couldn't check your skills. Please try again.</p>;
+  if (analysis === "unspecified") return <p className="cv-muted">Paste the job's skill requirements to see what's missing.</p>;
+  if (!gaps.length) return <p className="cv-muted">{analysis === "partial"
+    ? "We could only check part of the posting and found no gaps there."
+    : "No relevant gaps found."}</p>;
   return (
     <>
-      <p className="cv-gap-count">
-        <span><strong>{missing}</strong> {project ? "missing from this project" : "missing from resume"}</span>
-        <span><strong>{weaker}</strong> {weaker === 1 ? "needs" : "need"} stronger evidence</span>
-      </p>
-      {analysis === "partial" && <p className="cv-muted">Partial comparison. Some requirements could not be verified.</p>}
-      {gaps.map((gap, index) => (
-        <details key={gap.skill} className="cv-gap" open={index === 0}>
-          <summary>
-            <span className={`cv-severity cv-${gap.severity}`}>{gap.severity} priority</span>
-            {gap.skill}
-            <span className="cv-gap-status">{project && gap.level === "unverified" ? "Missing from this project" : gapStatus[gap.level]}</span>
-          </summary>
-          {gap.jobQuote && <p><strong>Job description · {{ required: "Required", role: "Role responsibility", preferred: "Preferred" }[gap.priority]}</strong>“{gap.jobQuote}”</p>}
-          {gap.context && gap.context !== gap.evidence && <p><strong>Relevant project work</strong>“{gap.context}”</p>}
-          {gap.evidence && <p><strong>{gap.source === "self" ? "Self-description" : "Resume evidence"}</strong>“{gap.evidence}”</p>}
-          {!gap.evidence && <p><strong>Resume evidence</strong>No matching example found.</p>}
-          {gap.reason && <p><strong>What is missing</strong>{gap.reason}</p>}
-          {gap.action && <p><strong>What to practice</strong>{gap.action}</p>}
-        </details>
-      ))}
+      {analysis === "partial" && <p className="cv-muted">We could only check part of the job posting.</p>}
+      <ul className="cv-gaps">
+        {gaps.map(({ skill, reason }) => {
+          const start = reason.indexOf(skill);
+          return (
+            <li className="cv-gap" key={skill}>
+              {start < 0 ? reason : <>{reason.slice(0, start)}<strong>{skill}</strong>{reason.slice(start + skill.length)}</>}
+            </li>
+          );
+        })}
+      </ul>
     </>
   );
 }
@@ -325,7 +297,7 @@ function PracticeSections({ report }: { report: Report }) {
           </select>
         )}
         <div aria-live="polite">
-          <SkillGaps key={scope} gaps={selected?.skillGaps ?? report.skillGaps} analysis={report.skillAnalysis} project={!!selected} />
+          <SkillGaps gaps={selected?.skillGaps ?? report.skillGaps} analysis={report.skillAnalysis} />
         </div>
         <div className="cv-tailor">
           <button type="button" className="cv-button" aria-expanded={showTailorNote}

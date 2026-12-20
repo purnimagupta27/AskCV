@@ -371,8 +371,6 @@
 .lesson[open] summary::after { content: "−"; }
 .lesson[open] summary span { color: #166043; }
 .gap h4 { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 0; font-size: 18px; }
-.gap h4 span { padding: 5px 9px; border-radius: 6px; font-size: 12px; background: #f2fa91; }
-.gap h4 [data-priority="High"] { background: #e5d0ff; }
 .gap details { margin-top: 8px; }
 @media (max-width: 680px) {
   .story article p { font-size: 15px; }

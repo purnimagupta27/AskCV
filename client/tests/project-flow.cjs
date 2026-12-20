@@ -19,8 +19,9 @@ async function main() {
     });
     await page.route("https://fonts.googleapis.com/**", (r) => r.abort());
     let calls = 0;
-    const gap = { skill: "Testing", level: "listed", evidence: "Skills: Testing", source: "resume", jobQuote: "Testing required", priority: "required", severity: "high", action: "Write a component test." };
-    const projects = [{ name: "Planner", skillGaps: [gap] }, { name: "Weather app", skillGaps: [] }];
+    const gap = { skill: "Testing", reason: "Your resume lists Testing, but it doesn't show how you used it." };
+    const projectGap = { skill: "Testing", reason: "This project description lists Testing, but it doesn't show how you used it." };
+    const projects = [{ name: "Planner", skillGaps: [projectGap] }, { name: "Weather app", skillGaps: [] }];
     const extraRequests = [];
     const signed = true;
     const errors = [];
@@ -61,8 +62,7 @@ async function main() {
         calls++;
         if (calls === 1) return reply({ message: "Temporarily unavailable" }, 503);
         return reply({ id: "combined", matchScore: 71, ...practice, skillAnalysis: "complete",
-          skillGaps: [gap, { skill: "SQL", level: "unverified", priority: "preferred",
-            severity: "low", jobQuote: "SQL preferred" }], projects }, 201);
+          skillGaps: [gap, { skill: "WordPress", reason: "The job asks for WordPress experience, but your resume doesn't mention it." }], projects }, 201);
       }
       extraRequests.push(url);
       return reply({}, 404);
@@ -77,7 +77,7 @@ async function main() {
         mimeType: "application/pdf",
         buffer: Buffer.from("%PDF-1.4 synthetic"),
       });
-    const posting = "Frontend developer. Build React forms. Testing required. SQL preferred.";
+    const posting = "Frontend developer. Build React forms. Testing and WordPress required.";
     await page.getByPlaceholder("Paste the company's job description here").fill(posting);
     await page.getByLabel("Generate interview report").click();
     await page.getByText("Temporarily unavailable").waitFor();
@@ -88,8 +88,10 @@ async function main() {
     const filter = page.getByLabel("Skill gaps for");
     await filter.waitFor();
     assert.equal(await page.locator(".cv-gap").count(), 2);
-    await page.getByText("1 missing from resume", { exact: true }).waitFor();
-    await page.getByText("1 needs stronger evidence", { exact: true }).waitFor();
+    assert.equal(await page.locator(".cv-gap strong").last().innerText(), "WordPress");
+    assert.equal(await page.locator(".cv-gap").last().innerText(), "The job asks for WordPress experience, but your resume doesn't mention it.");
+    assert.equal(await page.locator(".cv-gap details, .cv-gap summary").count(), 0);
+    assert.equal(await page.getByText(/What to practice|What is missing|Resume evidence|High priority/).count(), 0);
     const tailor = page.getByRole("button", { name: "Tailor my resume" });
     await tailor.click();
     await page.getByText(/Resume tailoring is coming soon/).waitFor();
@@ -99,10 +101,7 @@ async function main() {
     assert.equal(calls, 2);
     await filter.selectOption("Planner");
     assert.equal(await page.locator(".cv-gap").count(), 1);
-    await page.getByText("Listed without an example").waitFor();
-    await page.getByText(/Testing required/).waitFor();
-    await page.getByText(/Skills: Testing/).waitFor();
-    await page.getByText(gap.action, { exact: false }).waitFor();
+    assert.equal(await page.locator(".cv-gap").innerText(), projectGap.reason);
     await filter.selectOption("Weather app");
     await page.getByText(/No relevant gaps/).waitFor();
     await filter.selectOption({ label: "Full resume" });

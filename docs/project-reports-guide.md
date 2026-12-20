@@ -8,7 +8,7 @@ Project questions use the bullet points in your resume. The job description help
 
 ## Skill gaps
 
-AskCV compares the employer's required skills, responsibilities and preferences against the resume. A skill mentioned only in the self-description still counts as missing from the resume. The results separate missing skills from skills that need stronger examples. You may already have those skills.
+AskCV compares the employer's required skills, responsibilities and preferences against the resume. A skill mentioned only in the self-description still counts as missing from the resume. Each gap gets one sentence explaining what the job asks for and what your resume leaves out. Practice tasks appear in the preparation plan.
 
 The Tailor my resume button displays a coming-soon message. It leaves the uploaded document unchanged and sends no request.
 

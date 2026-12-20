@@ -246,7 +246,7 @@ export default function LandingPage() {
                 )}
                 {chapter === 2 && (
                   <>
-                    <h3>Skills to demonstrate</h3>
+                    <h3>Skill gaps</h3>
                     <div className={styles.options} role="group" aria-label="Sample skill gaps by project">
                       {projects.map(item => (
                         <button key={item.name} aria-pressed={item === project} onClick={() => setProject(item)}>
@@ -254,15 +254,7 @@ export default function LandingPage() {
                         </button>
                       ))}
                     </div>
-                    <p>These are gaps in the sample resume. If you already have the skill, add a specific example of how you used it.</p>
-                    {project.gaps.map(gap => (
-                      <div className={styles.gap} key={gap.skill}>
-                        <h4><span data-priority={gap.priority}>{gap.priority} priority</span>{gap.skill}</h4>
-                        <p>{gap.evidence}</p>
-                        <p><strong>Try this</strong>{gap.task}</p>
-                        <p><strong>Success check</strong>{gap.check}</p>
-                      </div>
-                    ))}
+                    {project.gaps.map(gap => <p key={gap} className={styles.gap}>{gap}</p>)}
                   </>
                 )}
                 {chapter === 3 && (
