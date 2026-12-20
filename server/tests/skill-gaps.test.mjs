@@ -47,7 +47,7 @@ Why Join Us:
 #JavaDeveloper #PythonDeveloper #FullStackDeveloper`;
 
 test("one listed language satisfies the fresher posting even when AI splits it and demands applied experience", () => {
-  for (const term of ["JavaScript", "TypeScript", "JS", "TS", "C#", "Java", "Python"]) {
+  for (const term of ["JavaScript", "TypeScript", "JS", "TS", "C#", "Java", "Python", "Node.js", "ReactJS"]) {
     const resume = "Languages: " + term;
     const requirements = ["Java", "Python", "JavaScript", "C#"].map(skill => requirement(skill, {
       jobQuote: skill === "JavaScript" ? skill : "✅ " + language,
@@ -64,7 +64,7 @@ test("one listed language satisfies the fresher posting even when AI splits it a
 
 test("missing alternatives produce one gap and the comparison works even without AI evidence", () => {
   for (const requirements of [[], [requirement("JavaScript", { jobQuote: language }), requirement("Python", { jobQuote: language })]]) {
-    for (const resume of ["Built a Node.js server", "No JavaScript experience", "Learning Python", "Languages: Ruby"]) {
+    for (const resume of ["No Node.js experience", "No JavaScript experience", "Learning Python", "Languages: Ruby"]) {
       const { overview } = compareSkills({ requirements }, { resume, jobDescription: fresher }, []);
       assert.equal(overview.length, 1);
       assert.match(overview[0].reason, /one of.*Java, Python, JavaScript, or C#/i);
@@ -73,37 +73,80 @@ test("missing alternatives produce one gap and the comparison works even without
   }
 });
 
-test("familiarity and hands-on work stay separate, including independent requirements", () => {
+test("a language implied by the resume covers both familiarity and hands-on requirements", () => {
   const jobDescription = language + "\nHands-on JavaScript development required.\nFamiliarity with Docker.";
   const requirements = [requirement("JavaScript", { jobQuote: language }),
     requirement("JavaScript", { jobQuote: "Hands-on JavaScript development required." }),
     requirement("Docker", { jobQuote: "Familiarity with Docker." })];
-  const { overview } = compareSkills({ requirements }, { resume: "Skills: TypeScript, Docker", jobDescription }, []);
-  assert.deepEqual(overview.map(g => [g.skill, g.target]), [["JavaScript", "applied"]]);
+  for (const term of ["Node.js", "NodeJS", "Node JS", "TypeScript", "JS", "Express.js", "Next.js"]) {
+    const { overview } = compareSkills({ requirements }, { resume: "Skills: " + term + ", Docker", jobDescription }, []);
+    assert.deepEqual(overview, []);
+  }
 });
 
-test("different gaps explain distinct missing examples instead of repeating a template", () => {
+test("listing a technical skill is enough even without a separate project example", () => {
   const resume = "Skills: JavaScript, programming fundamentals, data structures";
   const requirements = ["programming fundamentals", "data structures"].map(skill => requirement(skill, {
     jobQuote: "Solid understanding of programming fundamentals & data structures", evidence: [evidence(resume, "listed")],
   }));
   const { overview } = compareSkills({ requirements }, { resume, jobDescription: fresher }, []);
-  assert.equal(overview.length, 2);
-  assert.match(overview[0].reason, /array|map|queue/i);
-  assert.match(overview[1].reason, /loop|function|condition/i);
-  assert.ok(overview.every(g => g.reason.includes(g.skill) && !g.reason.includes("how you used it")));
+  assert.deepEqual(overview, []);
 });
 
-test("avoid repeating the same AI example or adding tools the employer never mentioned", () => {
-  const example = "explaining a release to a client";
-  const requirements = ["communication", "teamwork"].map(skill => requirement(skill, {
-    jobQuote: "strong communication and teamwork skills", example,
-  }));
-  const result = compareSkills({ requirements }, { resume: "Built a planner in JavaScript.", jobDescription: fresher }, []);
+test("soft skills and generic responsibilities never become resume or project gaps", () => {
+  const skills = ["communication", "teamwork", "problem-solving skills", "analytical thinking", "leadership",
+    "Collaborate with cross-functional teams", "adaptability", "time management", "Eagerness to learn",
+    "Strong written and verbal communication", "ability to solve complex problems", "Degree in Computer Science"];
+  const requirements = skills.map(skill => requirement(skill, { jobQuote: skill, relevantProjects: [scope] }));
+  const result = compareSkills({ requirements }, { resume: input.resume, jobDescription: skills.join("\n") }, projects);
   assert.equal(result.partial, false);
-  assert.equal(result.overview.length, 2);
-  assert.match(result.overview[0].reason, /explaining a release to a client/);
-  assert.match(result.overview[1].reason, /sharing a task with a teammate/);
+  assert.equal(result.count, 0);
+  assert.deepEqual(result.overview, []);
+  assert.deepEqual(result.projects.get("Feed"), []);
+});
+
+test("the model and local fallback both return only the missing technical requirement", () => {
+  const jobDescription = "Hands-on experience with JavaScript. Docker required. Communication and problem solving.";
+  const requirements = ["JavaScript", "Docker", "Communication", "problem solving"].map(skill =>
+    requirement(skill, { jobQuote: skill, relevantProjects: [scope] }));
+  for (const rows of [requirements, []]) {
+    const result = compareSkills({ requirements: rows }, { resume: "Skills: Node.js", jobDescription }, projects);
+    assert.deepEqual(result.overview.map(g => g.skill), ["Docker"]);
+    assert.deepEqual(result.projects.get("Feed").map(g => g.skill), rows.length ? ["Docker"] : []);
+  }
+});
+
+test("technology implications are directional and exclude plans and negations", () => {
+  for (const [skill, resume, present] of [
+    ["JavaScript", "Built an API using Node.js", true], ["JavaScript", "Skills: React", true],
+    ["Node.js", "Express.js REST service", true], ["React", "Built pages in Next.js", true],
+    ["Python", "Created a Django app", true], ["SQL", "Skills: PostgreSQL", true],
+    ["SQL", "Optimized SELECT id FROM orders", true],
+    ["Python", "Machine learning using Python", true], ["JavaScript", "Built a Node.js app without Docker", true],
+    ["testing", "Tested the UI using Playwright", true],
+    ["JavaScript", "No experience with Node.js", false], ["JavaScript", "Plan to learn React", false],
+    ["JavaScript", "Downloaded file.js", false], ["Node.js", "Skills: JavaScript", false],
+    ["Java", "Skills: Node.js, JavaScript", false], ["TypeScript", "Built an API using Node.js", false],
+    ["React", "Skills: Vue", false], ["SQL", "Skills: NoSQL, MongoDB", false],
+    ["Docker", "Skills: Kubernetes", false], ["PostgreSQL", "Skills: SQL", false],
+  ]) {
+    const jobDescription = "Hands-on experience with " + skill;
+    const result = compareSkills({ requirements: [requirement(skill, { jobQuote: jobDescription })] }, { resume, jobDescription }, []);
+    assert.equal(result.overview.length, present ? 0 : 1, skill + " vs " + resume);
+  }
+});
+
+test("a model mislabel cannot reverse an implication or claim SQL from MongoDB", () => {
+  const resume = "Built a JavaScript app using MongoDB.";
+  const jobDescription = "Node.js and SQL required";
+  const requirements = ["Node.js", "SQL"].map(skill => requirement(skill, {
+    jobQuote: jobDescription, evidence: [evidence(resume, "applied")],
+  }));
+  const result = compareSkills({ requirements }, { resume, jobDescription }, []);
+  assert.deepEqual(result.overview.map(g => g.skill), ["Node.js", "SQL"]);
+});
+
+test("avoid adding tools the employer never mentioned", () => {
   const [testing] = assess(requirement("testing", { example: "writing tests with Jest" })).overview;
   assert.doesNotMatch(testing.reason, /Jest/);
 });
@@ -131,13 +174,10 @@ test("a long WordPress duty becomes one clear sentence, even if extraction misse
   }
 });
 
-test("simple reasons distinguish preferred skills, listed skills and advanced requirements", () => {
+test("preferred skills remain labeled and a listed skill never becomes a depth gap", () => {
   const [preferred] = assess(requirement("Docker", { priority: "preferred" })).overview;
   assert.match(preferred.reason, /prefers Docker experience/);
-  const [listed] = assess(requirement("React", { evidence: [evidence("Skills: React.", "listed")] })).overview;
-  assert.equal(listed.reason, "The job calls for React experience, but your resume gives no example of building an interactive component.");
-  const [advanced] = assess(requirement("React", { target: "advanced", evidence: [evidence("Built a feed in React.", "applied")] })).overview;
-  assert.match(advanced.reason, /advanced React experience/);
+  assert.deepEqual(assess(requirement("React", { target: "advanced", evidence: [evidence("Skills: React.", "listed")] })).overview, []);
 });
 
 test("rank by requirement strength and evidence, not repetition or model-provided severity", () => {
@@ -147,16 +187,16 @@ test("rank by requirement strength and evidence, not repetition or model-provide
     requirement("React", { evidence: [evidence("Skills: React.", "listed")] }),
     requirement("SQL", { evidence: [evidence("Saved posts in MongoDB.", "related")] }));
   assert.deepEqual(result.overview.map(g => [g.skill, g.severity]), [
-    ["SQL", "high"], ["React", "medium"], ["APIs", "medium"], ["Docker", "low"],
+    ["SQL", "high"], ["APIs", "medium"], ["Docker", "low"],
   ]);
   assert.equal(result.overview[0].level, "related");
   assert.equal(result.overview[2].level, "unverified");
 });
 
-test("an applied skill satisfies practical use but can leave an advanced gap", () => {
+test("an applied skill is present regardless of seniority", () => {
   const proof = [evidence("Built a feed in React.", "applied")];
   assert.deepEqual(assess(requirement("React", { evidence: proof })).overview, []);
-  assert.equal(assess(requirement("React", { target: "advanced", evidence: proof })).overview[0].severity, "medium");
+  assert.deepEqual(assess(requirement("React", { target: "advanced", evidence: proof })).overview, []);
   assert.deepEqual(assess(requirement("React", {
     target: "listed", evidence: [evidence("Skills: React.", "listed")],
   })).overview, []);
@@ -172,7 +212,7 @@ test("aliases combine resume evidence but self-description alone cannot close a 
   ]);
 });
 
-test("company requirements distinguish missing skills, weak examples and preferred skills", () => {
+test("company requirements distinguish missing skills and preferred skills", () => {
   const posting = {
     resume: "Built a feed in React.\nSkills: Docker",
     jobDescription: [
@@ -185,7 +225,6 @@ test("company requirements distinguish missing skills, weak examples and preferr
   const result = compareSkills({ requirements: [] }, posting, []);
   assert.deepEqual(result.overview.map(g => [g.skill, g.priority, g.level]), [
     ["PostgreSQL", "required", "unverified"],
-    ["Docker", "required", "listed"],
     ["AWS", "preferred", "unverified"],
   ]);
 });
@@ -208,11 +247,10 @@ test("the skill repair request excludes the optional self-description", async ()
   assert.deepEqual(sent, { resume: input.resume, jobDescription: input.jobDescription, projects });
 });
 
-test("a resume skills list fills missing AI evidence without claiming hands-on work", () => {
+test("a listed skill stays out of gaps when AI overlooks it", () => {
   const result = compareSkills({ requirements: [requirement("Docker", { jobQuote: "Docker required" })] },
     { resume: "Skills: Docker", jobDescription: "Docker required" }, []);
-  assert.equal(result.overview[0].level, "listed");
-  assert.equal(result.overview[0].evidence, "Skills: Docker");
+  assert.deepEqual(result.overview, []);
 });
 
 test("only relevant projects show a gap and evidence from elsewhere can resolve it", async () => {

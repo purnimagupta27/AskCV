@@ -271,40 +271,55 @@ test("empty extraction still compares explicit JD skills with the resume without
   assert.equal(calls, 1);
   assert.deepEqual(result.skillGaps.map(g => [g.skill, g.level, g.severity]), [
     ["Java", "unverified", "high"], ["SQL", "unverified", "high"],
-    ["Docker", "listed", "medium"], ["AWS", "unverified", "low"],
+    ["AWS", "unverified", "low"],
   ]);
-  assert.equal(result.skillGaps[2].evidence, "Skills: Docker");
   assert.equal(result.skillGaps[0].jobQuote, "Required: React, Java, SQL, Docker.");
 });
 
-test("a bad quote and failed repair do not hide a valid non-technical gap", async () => {
-  const req = { skill: "mentoring", jobQuote: "Requires mentoring", priority: "required",
-    target: "applied", evidence: [], action: "Coach a teammate.", relevantProjects: [] };
+test("a bad quote does not hide a valid technical gap", async () => {
+  const req = { skill: "Terraform", jobQuote: "Requires Terraform", priority: "required",
+    target: "applied", evidence: [], relevantProjects: [] };
   const result = await generateInterviewReport({ ...input, jobDescription: req.jobQuote },
     async kind => kind === "skill_evidence" ? "{}" : JSON.stringify({
       ...report(10, 10), skillEvidence: { requirements: [req, { ...req, skill: "imaginary" }] },
     }));
   assert.equal(result.skillAnalysis, "partial");
-  assert.deepEqual(result.skillGaps.map(g => g.skill), ["mentoring"]);
+  assert.deepEqual(result.skillGaps.map(g => g.skill), ["Terraform"]);
 });
 
-test("a skills list alone cannot prove applied experience even when the model says it does", async () => {
+test("a soft-skill-only posting does not trigger a repair call or partial report", async () => {
+  const jobDescription = "Requires mentoring and communication";
+  let calls = 0;
+  const result = await generateInterviewReport({ ...input, jobDescription }, async () => {
+    calls++;
+    return JSON.stringify({ ...report(10, 10), skillEvidence: { requirements: [{
+      skill: "mentoring", jobQuote: jobDescription, priority: "required", target: "applied",
+      evidence: [], relevantProjects: [],
+    }] } });
+  });
+  assert.equal(calls, 1);
+  assert.equal(result.skillAnalysis, "unspecified");
+  assert.deepEqual(result.skillGaps, []);
+});
+
+test("a listed technology is never flagged for missing proof", async () => {
   const result = await generateInterviewReport({ ...input, resume: "Skills: Docker", jobDescription: "Docker required" },
     async () => JSON.stringify({ ...report(10, 10), skillEvidence: { requirements: [{
       skill: "Docker", jobQuote: "Docker required", priority: "required", target: "applied",
       evidence: [{source: "resume", quote: "Skills: Docker", level: "applied"}],
       action: "Containerize the app.", relevantProjects: [],
     }] } }));
-  assert.equal(result.skillGaps[0].level, "listed");
+  assert.deepEqual(result.skillGaps, []);
+  assert.equal(result.skillAnalysis, "complete");
 });
 
 test("unsupported project context preserves the overall requirement", async () => {
-  const result = await generateInterviewReport({ ...input, jobDescription: "Report writing required" },
+  const result = await generateInterviewReport({ ...input, jobDescription: "Unit testing required" },
     async () => JSON.stringify({ ...report(10, 10), skillEvidence: { requirements: [{
-      skill: "Report writing", jobQuote: "Report writing required", priority: "required", target: "applied",
+      skill: "Unit testing", jobQuote: "Unit testing required", priority: "required", target: "applied",
       evidence: [], action: "Draft a report.", relevantProjects: [{ name: "Unknown", context: "invented", action: "Draft." }],
     }] } }));
-  assert.equal(result.skillGaps[0].skill, "Report writing");
+  assert.equal(result.skillGaps[0].skill, "Unit testing");
   assert.equal(result.skillAnalysis, "partial");
   assert.deepEqual(result.projects, []);
 });
