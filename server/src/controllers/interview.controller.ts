@@ -5,8 +5,6 @@ import { validateInterviewInput } from "../services/interview-validation.service
 import { InterviewReport } from "../models/interview.model.js";
 import type { AuthLocals } from "../types/auth.js";
 import { generationError } from "../services/completion.js";
-import { retrieveCodeContext } from "../services/rag.service.js";
-import { extractRepositories } from "../services/github.service.js";
 
 function reportFailure(res: Response<unknown, AuthLocals>, error: unknown, stage: string) {
     const failure = generationError(stage, error);
@@ -42,7 +40,6 @@ export function createGenerateInterviewController(services: {
     validate: (input: { resumeText: string; jobDescription: string; selfDescription: string }) =>
         Promise<{ valid: boolean; errors: { resume?: string; jobDescription?: string; selfDescription?: string } }>;
     generate: typeof generateInterviewReport;
-    retrieve?: typeof retrieveCodeContext;
     save: (document: Record<string, unknown>) => Promise<{ id: string }>;
 }) {
   return async (req: Request, res: Response<unknown, AuthLocals>) => {
@@ -68,13 +65,7 @@ export function createGenerateInterviewController(services: {
 
     let report: Report;
     try {
-        const manualLinks = typeof req.body?.repositoryLinks === "string" ? req.body.repositoryLinks.slice(0, 2000) : "";
-        const repositoryLinks = [manualLinks, input.repositoryLinks].filter(Boolean).join("\n");
-        const codeContext = await services.retrieve?.({ resume: resumeText, jobDescription, repositoryLinks }).catch(() => ({
-          repositories: extractRepositories(repositoryLinks + "\n" + resumeText).map(repository => ({ repository, status: "unavailable" as const })),
-          chunks: [],
-        }));
-        report = await services.generate({ resume: resumeText, selfDescription, jobDescription }, undefined, codeContext);
+        report = await services.generate({ resume: resumeText, selfDescription, jobDescription });
     } catch (error) {
         return reportFailure(res, error, "interview_report");
     }
@@ -95,7 +86,6 @@ export function createGenerateInterviewController(services: {
 
 export const generateInterviewController = createGenerateInterviewController({
     validate: validateInterviewInput,
-    retrieve: retrieveCodeContext,
     generate: generateInterviewReport,
     save: (document) => InterviewReport.create(document),
 });

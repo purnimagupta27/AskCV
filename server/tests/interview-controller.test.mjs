@@ -1,18 +1,16 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createGenerateInterviewController } from "../src/controllers/interview.controller.ts";
-import { readResumeInput } from "../src/services/resume-input.ts";
 
-function pdfWithText(text, link) {
+function pdfWithText(text) {
   const stream = `BT /F1 12 Tf 72 720 Td (${text}) Tj ET`;
   const objects = [
     "<< /Type /Catalog /Pages 2 0 R >>",
     "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
-    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R " + (link ? "/Annots [6 0 R] " : "") + ">>",
+    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>",
     "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
     `<< /Length ${Buffer.byteLength(stream)} >>\nstream\n${stream}\nendstream`,
   ];
-  if (link) objects.push(`<< /Type /Annot /Subtype /Link /Rect [70 710 220 735] /A << /S /URI /URI (${link}) >> >>`);
   let pdf = "%PDF-1.4\n";
   const offsets = [0];
   for (const [index, object] of objects.entries()) {
@@ -113,37 +111,6 @@ test("AI validation failure is retryable and does not create a report", async ()
   assert.equal(res.statusCode, 502);
   assert.match(res.body.message, /try again/i);
   assert.deepEqual(called, []);
-});
-
-test("GitHub retrieval runs only after validation and failure does not block the report", async () => {
-  const called = [];
-  const req = request();
-  req.body.repositoryLinks = "https://github.com/student/planner";
-  const controller = createGenerateInterviewController({
-    validate: async () => { called.push("validate"); return { valid: true, errors: {} }; },
-    retrieve: async ({ repositoryLinks }) => {
-      called.push("retrieve");
-      assert.equal(repositoryLinks, req.body.repositoryLinks);
-      throw Error("Qdrant unavailable");
-    },
-    generate: async (_input, _provider, context) => {
-      called.push("generate");
-      assert.deepEqual(context, { repositories: [{repository: "student/planner", status: "unavailable"}], chunks: [] });
-      return { preparationPlan: [] };
-    },
-    save: async () => { called.push("save"); return { id: "report-id" }; },
-  });
-  const res = response();
-  await controller(req, res);
-  assert.equal(res.statusCode, 201);
-  assert.deepEqual(called, ["validate", "retrieve", "generate", "save"]);
-});
-
-test("a hidden GitHub hyperlink is extracted from the PDF annotation without changing resume text", async () => {
-  const parsed = await readResumeInput(request(pdfWithText("Jane Doe Project GitHub", "https://github.com/student/planner")));
-  assert.equal(parsed.repositoryLinks, "https://github.com/student/planner");
-  assert.match(parsed.resumeText, /Jane Doe Project GitHub/);
-  assert.doesNotMatch(parsed.resumeText, /github\.com/);
 });
 
 test("image-only PDF returns a resume extraction error", async () => {
