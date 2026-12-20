@@ -1,6 +1,6 @@
 export const skillEvidencePrompt = `
-Extract job requirements and supporting evidence. Do not assign severity or scores to individual skills.
-Read all inputs before classifying. Return an empty requirements array for a vague job with no
+Compare the employer's jobDescription with the resume only. Ignore selfDescription for skill analysis.
+Do not assign severity or scores to individual skills. Return an empty requirements array for a vague job with no
 specific skills. Do not infer a generic tech stack from a title.
 
 Include every explicit requirement even when the resume has no match. A missing skill needs an empty evidence array, never omission. A skill name alone cannot prove hands-on experience.
@@ -13,8 +13,8 @@ For each distinct job skill or concrete responsibility:
 - Use priority required for explicit must-haves, role for ordinary responsibilities and preferred
   for optional skills. Respect section headings. Set target listed for basic familiarity, applied
   for hands-on use by default, advanced only for explicit depth, ownership or optimization demands.
-- Search the full resume, work history, every project and selfDescription for direct and equivalent
-  evidence. For each distinct example, give a short exact quote from the named source. Use the
+- Search the full resume including skills, education, work history and every project for direct and equivalent
+  evidence. For each distinct example, give a short exact quote from the resume. Use the
   project excerpt itself where possible. Never cite the job as candidate evidence. Ignore plans,
   negations and bare aspirations. Return [] when unsupported. Do not infer skills from a related tool.
   Classify adjacent experience as related (MongoDB alone does not prove SQL), names in a skills

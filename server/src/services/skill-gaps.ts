@@ -4,7 +4,6 @@ import { skillEvidencePrompt } from "../prompts/skill-evidence.prompt.js";
 
 const level = z.enum(["related", "listed", "applied", "advanced"]);
 const evidence = z.object({
-  source: z.enum(["resume", "self"]),
   quote: z.string(),
   level,
 });
@@ -21,10 +20,16 @@ const requirement = z.object({
     action: z.string(),
   })),
 });
+// Groq only needs to return resume quotes. Older responses can include an
+// explicit source, so discard self-description entries before scoring them.
 export const skillEvidenceSchema = z.object({ requirements: z.array(requirement) });
+const parsedRequirement = requirement.extend({
+  evidence: z.array(evidence.extend({ source: z.enum(["resume", "self"]).default("resume") }))
+    .transform(items => items.flatMap(({ source, quote, level }) => source === "resume" ? [{ quote, level }] : [])),
+});
 type Requirement = z.infer<typeof requirement>;
 type Evidence = z.infer<typeof evidence>;
-type Input = { resume: string; jobDescription: string; selfDescription: string };
+type Input = { resume: string; jobDescription: string };
 type Project = { name: string; excerpts: string[] };
 
 const compact = (s: string) => s.replace(/\s+/g, " ").trim();
@@ -75,7 +80,7 @@ function assess(req: Requirement, project?: Project) {
   if (project && !scope) return;
   const overall = strongest(req.evidence);
   const local = project ? strongest(req.evidence.filter(e =>
-    e.source === "resume" && project.excerpts.some(s => containsQuote(s, e.quote))
+    project.excerpts.some(s => containsQuote(s, e.quote))
   )) : overall;
   const target = strength[req.target];
   if (local && strength[local.level] >= target) return;
@@ -89,11 +94,11 @@ function assess(req: Requirement, project?: Project) {
   const severity = rank === 3 ? "high" : rank === 2 ? "medium" : "low";
   const reason = local ? descriptions[local.level] : project
     ? "This project's resume excerpts don't show the requested skill."
-    : "No supporting example was found in the supplied text.";
+    : "No supporting example was found in the resume.";
   return {
     skill: req.skill, severity, priority: req.priority, target: req.target,
     jobQuote: req.jobQuote, context: scope?.context ?? "",
-    evidence: local?.quote ?? "", source: local?.source ?? "none",
+    evidence: local?.quote ?? "", source: local ? "resume" : "none",
     level: local?.level ?? "unverified",
     reason: "The role calls for " + targets[req.target] + ". " + reason,
     action: scope?.action ?? req.action,
@@ -103,12 +108,12 @@ function assess(req: Requirement, project?: Project) {
 
 export function scoreSkills(raw: unknown, input: Input, projects: Project[]) {
   const merged = new Map<string, Requirement>();
-  for (const req of skillEvidenceSchema.parse(raw).requirements) {
+  for (const req of z.object({ requirements: z.array(parsedRequirement) }).parse(raw).requirements) {
     req.jobQuote = checkedText(req.jobQuote, 500, input.jobDescription);
     req.skill = checkedText(req.skill, 100, req.jobQuote);
     req.action = checkedText(req.action, 400);
     for (const item of req.evidence) {
-      item.quote = checkedText(item.quote, 500, item.source === "resume" ? input.resume : input.selfDescription);
+      item.quote = checkedText(item.quote, 500, input.resume);
       if (item.level !== "related" && (skillList.test(item.quote) || skillKey(item.quote) === skillKey(req.skill))) {
         item.level = "listed";
       }
@@ -159,13 +164,15 @@ const mentions = (text: string, term: string) => containsQuote(text.toLowerCase(
 function supplement(input: Input, verified: Requirement[]) {
   const extra: Requirement[] = [];
   const lines = input.resume.split(/\r?\n/).map(compact);
-  let heading: Requirement["priority"] = "role";
+  let heading: Requirement["priority"] | "skip" = "role";
   for (const part of input.jobDescription.split(/\r?\n|(?<=[.!?;])\s+/)) {
     const jobQuote = compact(part);
-    if (/^(?:required|requirements|must.have|essential)(?: skills)?\s*:?$/i.test(jobQuote)) heading = "required";
-    if (/^(?:preferred|nice.to.have|optional)(?: skills)?\s*:?$/i.test(jobQuote)) heading = "preferred";
-    if (/^responsibilities\s*:?$/i.test(jobQuote)) heading = "role";
-    if (!jobQuote || jobQuote.length > 500 ||
+    const label = jobQuote.split(":", 1)[0]!.trim().replace(/^#+\s*/, "");
+    if (/^(?:about (?:us|the company)|company (?:overview|profile)|benefits|perks|what we offer|compensation|equal opportunity)$/i.test(label)) heading = "skip";
+    if (/^(?:required|requirements|must[ -]haves?|essential|minimum|basic|mandatory)(?: skills| qualifications| requirements)?$|^qualifications$/i.test(label)) heading = "required";
+    if (/^(?:preferred|nice[ -]to[ -]haves?|optional|bonus)(?: skills| qualifications)?$/i.test(label)) heading = "preferred";
+    if (/^(?:(?:key |job )?responsibilities|what you['’]ll do|about the role|duties)$/i.test(label)) heading = "role";
+    if (heading === "skip" || !jobQuote || jobQuote.length > 500 ||
       /\b(or|either|no|not|without|unnecessary|instead|benefits|our stack|we use|we offer|training provided)\b/i.test(jobQuote)) continue;
     const priority = /\b(preferred|optional|nice.to.have|a plus|bonus)\b/i.test(jobQuote) ? "preferred"
       : /\b(required|must|requires?|essential|requirements)\b/i.test(jobQuote) ? "required" : heading;
@@ -174,16 +181,21 @@ function supplement(input: Input, verified: Requirement[]) {
       const key = skillKey(term);
       const aliases = technologies.filter(t => skillKey(t) === key);
       const hasSkill = (s: string) => aliases.some(alias => mentions(s, alias));
-      if (verified.some(req => hasSkill(req.skill)) || hasSkill(input.selfDescription)) continue;
+      const known = verified.find(req => hasSkill(req.skill));
+      if (known?.evidence.length) continue;
       const matches = lines.filter(hasSkill);
       if (matches.some(line => !skillList.test(line) || line.length > 500)) continue;
+      const quote = matches[0];
+      if (known) {
+        if (quote && skillKey(known.skill) === key) known.evidence.push({ quote, level: "listed" });
+        continue;
+      }
       const start = jobQuote.toLowerCase().indexOf(term.toLowerCase());
       const skill = jobQuote.slice(start, start + term.length);
-      const quote = matches[0];
       extra.push({
         skill, jobQuote, priority, relevantProjects: [],
         target: /\b(familiarity|awareness|basic knowledge)\b/i.test(jobQuote) ? "listed" : "applied",
-        evidence: quote ? [{ quote, source: "resume", level: "listed" }] : [],
+        evidence: quote ? [{ quote, level: "listed" }] : [],
         action: "Build a small feature using " + skill + ". Test one failure case and explain your implementation decisions.",
       });
     }
@@ -197,7 +209,7 @@ export function compareSkills(raw: unknown, input: Input, projects: Project[]) {
   let partial = false;
   for (const row of rows) {
     try {
-      const req = requirement.parse(row);
+      const req = parsedRequirement.parse(row);
       // Project attribution is optional. Preserve the resume comparison even
       // if a project was omitted from the overview or an excerpt was rewritten.
       req.relevantProjects = req.relevantProjects.filter(scope => {
@@ -223,6 +235,7 @@ export function compareSkills(raw: unknown, input: Input, projects: Project[]) {
 }
 
 export function analyzeSkills(input: Input, projects: Project[], run: Complete) {
-  return batch(run, "skill_evidence", skillEvidencePrompt, { ...input, projects }, skillEvidenceSchema,
+  const { resume, jobDescription } = input;
+  return batch(run, "skill_evidence", skillEvidencePrompt, { resume, jobDescription, projects }, skillEvidenceSchema,
     raw => compareSkills(raw, input, projects));
 }

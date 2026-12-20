@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { scoreSkills } from "../src/services/skill-gaps.ts";
+import { analyzeSkills, compareSkills, scoreSkills } from "../src/services/skill-gaps.ts";
 import { InterviewReport } from "../src/models/interview.model.ts";
 
 const input = {
@@ -42,12 +42,57 @@ test("an applied skill satisfies practical use but can leave an advanced gap", (
   })).overview, []);
 });
 
-test("aliases combine evidence and a self-description can demonstrate practical work", () => {
+test("aliases combine resume evidence but self-description alone cannot close a gap", () => {
   const result = assess(requirement("React"), requirement("React.js", {
     priority: "preferred", evidence: [evidence("Built a feed in React.", "applied")],
   }), requirement("testing", { evidence: [evidence(input.selfDescription, "applied", "self")] }));
   assert.equal(result.count, 2);
-  assert.deepEqual(result.overview, []);
+  assert.deepEqual(result.overview.map(gap => [gap.skill, gap.level, gap.source]), [
+    ["testing", "unverified", "none"],
+  ]);
+});
+
+test("company requirements distinguish missing skills, weak examples and preferred skills", () => {
+  const posting = {
+    resume: "Built a feed in React.\nSkills: Docker",
+    jobDescription: [
+      "About us", "Our data platform runs on Azure.", "Minimum qualifications:",
+      "- React", "- PostgreSQL", "- Docker", "Preferred qualifications:", "- AWS",
+      "Benefits", "Free Python training.",
+    ].join("\n"),
+    selfDescription: "I deployed PostgreSQL and AWS at my last job.",
+  };
+  const result = compareSkills({ requirements: [] }, posting, []);
+  assert.deepEqual(result.overview.map(g => [g.skill, g.priority, g.level]), [
+    ["PostgreSQL", "required", "unverified"],
+    ["Docker", "required", "listed"],
+    ["AWS", "preferred", "unverified"],
+  ]);
+});
+
+test("only resume evidence counts for both the full resume and project filters", () => {
+  const req = requirement("SQL", { relevantProjects: [scope], evidence: [
+    evidence("Saved posts in MongoDB.", "related"), evidence("Built reports in SQL", "applied", "self"),
+  ] });
+  const result = compareSkills({ requirements: [req] }, { ...input, selfDescription: "Built reports in SQL" }, projects);
+  assert.equal(result.overview.find(g => g.skill === "SQL").level, "related");
+  assert.equal(result.projects.get("Feed")[0].level, "related");
+});
+
+test("the skill repair request excludes the optional self-description", async () => {
+  let sent;
+  await analyzeSkills(input, projects, async (_, __, data) => {
+    sent = data;
+    return JSON.stringify({ requirements: [] });
+  });
+  assert.deepEqual(sent, { resume: input.resume, jobDescription: input.jobDescription, projects });
+});
+
+test("a resume skills list fills missing AI evidence without claiming hands-on work", () => {
+  const result = compareSkills({ requirements: [requirement("Docker", { jobQuote: "Docker required" })] },
+    { resume: "Skills: Docker", jobDescription: "Docker required" }, []);
+  assert.equal(result.overview[0].level, "listed");
+  assert.equal(result.overview[0].evidence, "Skills: Docker");
 });
 
 test("only relevant projects show a gap and evidence from elsewhere can resolve it", async () => {

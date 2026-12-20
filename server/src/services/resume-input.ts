@@ -18,14 +18,14 @@ export async function readResumeInput(req: Request) {
     const missing: Record<string, string> = {};
     if (!resumeFile) missing.resume = "Upload your resume as a PDF.";
     if (!jobDescription)
-      missing.jobDescription = "Add the job description for the role you're preparing for.";
+      missing.jobDescription = "Paste the company's job description, including responsibilities and required skills.";
     throw new InputError(missing);
   }
 
   if (jobDescription.split(/\s+/).length < 2) {
     throw new InputError({
       jobDescription:
-        "Describe the role you're preparing for, including its responsibilities or required skills.",
+        "Paste the responsibilities and requirements from the job posting.",
     });
   }
 

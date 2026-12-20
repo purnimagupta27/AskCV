@@ -60,7 +60,7 @@ export async function validateInterviewInput(
     errors.resume = assessment.resume.reason.trim().slice(0, 200) || "Add your education, skills, experience, or projects to the resume.";
   }
   if (!assessment.jobDescription.valid) {
-    errors.jobDescription = assessment.jobDescription.reason.trim().slice(0, 200) || "Describe the role you're preparing for.";
+    errors.jobDescription = assessment.jobDescription.reason.trim().slice(0, 200) || "Paste the responsibilities and requirements from the company's job posting.";
   }
   if (input.selfDescription && !assessment.selfDescription.valid) {
     errors.selfDescription = assessment.selfDescription.reason.trim().slice(0, 200) || "Tell us about yourself, your projects, or your goals.";
