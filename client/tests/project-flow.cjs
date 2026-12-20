@@ -19,7 +19,7 @@ async function main() {
     });
     await page.route("https://fonts.googleapis.com/**", (r) => r.abort());
     let calls = 0;
-    const gap = { skill: "Testing", severity: "high", action: "Write a component test." };
+    const gap = { skill: "Testing", level: "listed", evidence: "Skills: Testing", source: "resume", jobQuote: "Testing required", priority: "required", severity: "high", action: "Write a component test." };
     const projects = [{ name: "Planner", skillGaps: [gap] }, { name: "Weather app", skillGaps: [] }];
     const extraRequests = [];
     const signed = true;
@@ -88,7 +88,9 @@ async function main() {
     assert.equal(await page.locator(".cv-gap").count(), 2);
     await filter.selectOption("Planner");
     assert.equal(await page.locator(".cv-gap").count(), 1);
-    await page.locator(".cv-gap summary").click();
+    await page.getByText("Listed without an example").waitFor();
+    await page.getByText(/Testing required/).waitFor();
+    await page.getByText(/Skills: Testing/).waitFor();
     await page.getByText(gap.action, { exact: false }).waitFor();
     await filter.selectOption("Weather app");
     await page.getByText(/No relevant gaps/).waitFor();
