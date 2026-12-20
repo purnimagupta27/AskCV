@@ -8,9 +8,9 @@ Project questions use the bullet points in your resume. The job description help
 
 ## Skill gaps
 
-AskCV compares the employer's required skills, responsibilities and preferences against the resume. A skill mentioned only in the self-description still counts as missing from the resume. Each gap gets one sentence explaining what the job asks for and what your resume leaves out. Practice tasks appear in the preparation plan.
+AskCV shows only technical skills requested in the posting and missing from the entire resume. It skips soft skills such as communication, teamwork and problem solving. A skill mentioned only in the self-description still counts as missing. Each gap gets one sentence explaining what the job asks for and what the resume leaves out.
 
-When a posting asks for familiarity with one of several languages, a single listed option is enough. TypeScript also counts for basic JavaScript familiarity. A job that specifically requires hands-on JavaScript development still needs a work example. For gaps, the same report request asks for a concrete example of the missing work.
+A skill listed on the resume counts even when the posting asks for hands-on experience. The comparison checks for presence, without grading proficiency. Node.js, React and TypeScript count toward JavaScript. JavaScript alone does not imply Node.js. Django counts toward Python, and PostgreSQL toward SQL. A single match satisfies a choice of languages.
 
 The Tailor my resume button displays a coming-soon message. It leaves the uploaded document unchanged and sends no request.
 

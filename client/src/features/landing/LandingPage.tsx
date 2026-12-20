@@ -15,7 +15,7 @@ const chapters = ["Technical", "Behavioral", "Skill gaps", "Prep plan"];
 const features = [
   { title: "Technical questions", detail: "Explain how you built a feature, what broke and how you checked your fix.", color: styles.mint, chapter: 0 },
   { title: "Behavioral questions", detail: "Use real decisions from your projects to talk about feedback and teamwork.", color: styles.black, chapter: 1 },
-  { title: "Skill gap analysis", detail: "See which skills the job calls for and where your resume needs stronger examples.", color: styles.lavender, chapter: 2 },
+  { title: "Skill gap analysis", detail: "See which technical skills the job asks for that your resume doesn't cover.", color: styles.lavender, chapter: 2 },
   { title: "Daily prep plan", detail: "Practice one skill each day with a specific task and a way to check your work.", color: styles.lime, chapter: 3 },
 ];
 

@@ -259,10 +259,10 @@ export function InterviewResult() {
 
 function SkillGaps({ gaps, analysis }: { gaps: SkillGap[]; analysis: SkillAnalysis }) {
   if (analysis === "unavailable") return <p className="cv-muted">We couldn't check your skills. Please try again.</p>;
-  if (analysis === "unspecified") return <p className="cv-muted">Paste the job's skill requirements to see what's missing.</p>;
+  if (analysis === "unspecified") return <p className="cv-muted">We couldn't identify any specific technical requirements in this posting.</p>;
   if (!gaps.length) return <p className="cv-muted">{analysis === "partial"
-    ? "No gaps found in the requirements we could verify."
-    : "No relevant gaps found."}</p>;
+    ? "No missing technical skills found in the requirements we could verify."
+    : "No missing technical skills found."}</p>;
   return (
     <>
       {analysis === "partial" && <p className="cv-muted">Some details couldn't be verified. These gaps may be incomplete.</p>}
@@ -288,7 +288,7 @@ function PracticeSections({ report }: { report: Report }) {
   return (
     <>
       <section className="cv-card">
-        <h2>Skill gaps</h2>
+        <h2>Missing technical skills</h2>
         {projects.length > 0 && (report.skillAnalysis === "complete" || (report.skillAnalysis === "partial" && projects.some(p => p.skillGaps.length))) && (
           <select className="cv-gap-filter" aria-label="Skill gaps for" value={scope}
             onChange={event => setScope(event.target.value)}>

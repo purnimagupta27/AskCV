@@ -87,6 +87,7 @@ async function main() {
     await page.getByRole("button", { name: "Retry report" }).click();
     const filter = page.getByLabel("Skill gaps for");
     await filter.waitFor();
+    await page.getByRole("heading", { name: "Missing technical skills" }).waitFor();
     assert.equal(await page.locator(".cv-gap").count(), 2);
     assert.equal(await page.locator(".cv-gap").first().innerText(), gap.reason);
     assert.equal(await page.locator(".cv-gap").first().evaluate(el => getComputedStyle(el).listStyleType), "disc");
@@ -105,7 +106,7 @@ async function main() {
     assert.equal(await page.locator(".cv-gap").count(), 1);
     assert.equal(await page.locator(".cv-gap").innerText(), projectGap.reason);
     await filter.selectOption("Weather app");
-    await page.getByText(/No relevant gaps/).waitFor();
+    await page.getByText("No missing technical skills found.").waitFor();
     await filter.selectOption({ label: "Full resume" });
     assert.equal(await page.locator(".cv-gap").count(), 2);
     assert.equal(await page.locator(".cv-results .cv-card > details:not(.cv-gap)").count(), 20);
