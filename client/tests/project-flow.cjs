@@ -24,7 +24,7 @@ async function checkSamplePlayback(page) {
   await state(true);
   assert.ok(await timer.evaluate(el => el.getAnimations()[0].currentTime) >= elapsed);
   const height = (await story.boundingBox()).height;
-  for (const label of ["Prep plan", "Technical", "Behavioral", "Skill gaps"]) {
+  for (const label of ["Behavioral", "Skill gaps", "Prep plan", "Technical"]) {
     // Finish the real CSS animation without waiting ten seconds per chapter.
     await timer.evaluate(el => el.getAnimations()[0].finish());
     await story.getByRole("button", { name: label, pressed: true }).waitFor();
@@ -39,6 +39,15 @@ async function checkSamplePlayback(page) {
   await play.click();
   await story.locator("summary").nth(1).click();
   await play.waitFor();
+  await story.getByRole("button", { name: "View sample full screen" }).click();
+  const viewer = page.getByRole("dialog");
+  const fill = viewer.locator('[aria-current="step"] > span > span:last-child');
+  await fill.evaluate(el => el.getAnimations()[0].finish());
+  await viewer.getByText("Question 2 of 10").waitFor();
+  await viewer.getByRole("button", { name: "Show answer" }).click();
+  await viewer.getByRole("button", { name: "Play report" }).waitFor();
+  await page.keyboard.press("Escape");
+  await viewer.waitFor({ state: "detached" });
   await page.emulateMedia({ reducedMotion: "reduce" });
   await play.waitFor({ state: "detached" });
   assert.equal(await timer.count(), 0);
@@ -48,24 +57,35 @@ async function checkSampleReport(page) {
   const sample = page.locator("#sample");
   const report = sample.getByRole("article");
   const chapters = sample.getByRole("group", { name: "Report chapters" });
-  const labels = ["Skill gaps", "Prep plan", "Technical", "Behavioral"];
+  const labels = ["Technical", "Behavioral", "Skill gaps", "Prep plan"];
   for (const width of [1360, 375]) {
     await page.setViewportSize({ width, height: 844 });
     await page.goto(base);
+    await page.getByRole("button", { name: "View sample report" }).click();
+    const viewer = page.getByRole("dialog");
+    await viewer.getByText("Question 1 of 10").waitFor();
+    assert.equal(await viewer.getByRole("button", { name: "Pause report" }).count(), 0);
+    await viewer.getByRole("button", { name: "Show answer" }).click();
+    await viewer.getByText("Suggested answer").waitFor();
+    assert.ok(await viewer.evaluate(el => el.scrollWidth === el.clientWidth));
+    await viewer.getByRole("button", { name: "Use light theme" }).click();
+    await viewer.getByRole("button", { name: "Use dark theme" }).waitFor();
+    await viewer.getByRole("button", { name: "Close report viewer" }).click();
     await page.locator("#features a").first().click();
     assert.doesNotMatch(await sample.innerText(), /2 projects|both projects|Weather app/i);
     assert.equal(await sample.getByRole("meter").getAttribute("value"), "82");
-    assert.equal(await report.locator("strong").count(), 3);
     assert.ok(await sample.getByRole("button", { name: "Back" }).isDisabled());
     for (const [index, label] of labels.entries()) {
       await chapters.getByRole("button", { name: label, pressed: true }).waitFor();
       assert.ok(await sample.evaluate(el => el.scrollWidth <= el.clientWidth));
       const rows = report.locator("details");
-      if (index === 1) {
+      if (index === 2) {
+        assert.equal(await report.locator("strong").count(), 3);
+      } else if (index === 3) {
         assert.equal(await rows.count(), 7);
         await rows.nth(1).locator("summary").click();
         assert.ok(await rows.nth(1).locator("ul").isVisible());
-      } else if (index >= 2) {
+      } else {
         assert.equal(await rows.count(), 10);
         assert.match(await rows.first().innerText(), /^01/);
         await rows.last().locator("summary").click();
@@ -73,11 +93,11 @@ async function checkSampleReport(page) {
       }
       await sample.getByRole("button", { name: labels[index + 1] ?? "Start over" }).last().click();
     }
-    await chapters.getByRole("button", { name: "Skill gaps", pressed: true }).waitFor();
+    await chapters.getByRole("button", { name: "Technical", pressed: true }).waitFor();
     await page.locator("#features a").last().click();
-    await report.getByRole("heading", { name: "10 behavioral questions" }).waitFor();
+    await report.getByRole("heading", { name: "7-day preparation plan" }).waitFor();
     await sample.getByRole("button", { name: "Back" }).click();
-    await report.getByRole("heading", { name: "10 technical questions" }).waitFor();
+    await report.getByRole("heading", { name: "3 skills missing from the resume" }).waitFor();
   }
   await page.setViewportSize({ width: 390, height: 844 });
 }
@@ -168,6 +188,24 @@ async function main() {
     assert.equal(await page.locator("textarea").inputValue(), posting);
     assert.equal(calls, 1);
     await page.getByRole("button", { name: "Retry report" }).click();
+    const viewer = page.getByRole("dialog", { name: "Your interview report" });
+    await viewer.getByText("Technical question 1", { exact: true }).waitFor();
+    await viewer.getByRole("button", { name: "Show answer" }).click();
+    await viewer.getByText("Example", { exact: false }).waitFor();
+    for (let i = 0; i < 10; i++) await page.keyboard.press("ArrowRight");
+    await viewer.getByText("Behavioral question 1", { exact: true }).waitFor();
+    await viewer.getByRole("button", { name: "Skill gaps" }).click();
+    await viewer.getByText(gap.reason).waitFor();
+    await page.keyboard.press("ArrowLeft");
+    await viewer.getByText("Behavioral question 10").waitFor();
+    await viewer.getByRole("button", { name: "Preparation plan" }).click();
+    await viewer.getByText("Practice 1").waitFor();
+    for (let i = 0; i < 6; i++) await page.keyboard.press("ArrowRight");
+    await viewer.getByText("Day 7 of 7").waitFor();
+    await viewer.getByRole("button", { name: "Done" }).click();
+    await page.getByRole("button", { name: "View full screen" }).click();
+    await viewer.getByText("Technical question 1", { exact: true }).waitFor();
+    await page.keyboard.press("Escape");
     await page.getByRole("heading", { name: "Missing hard skills" }).waitFor();
     assert.equal(await page.getByRole("combobox").count(), 0);
     assert.equal(await page.locator(".cv-gap").count(), 2);
