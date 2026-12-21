@@ -1,0 +1,110 @@
+// Fictional inputs and results for the public preview.
+export const sampleResume = "Final-year student skilled in React, JavaScript, HTML and CSS. Built a task planner with a classmate, saved deadlines in the browser and refined the filters after classmates tried the app.";
+export const sampleJob = "Build responsive forms in React and JavaScript. Write automated tests with React Testing Library and make forms work with a keyboard and screen reader. TypeScript is a plus.";
+
+function question(question: string, intention: string, answer: string) {
+  return { question, intention, answer };
+}
+
+export const sampleReport = {
+  matchScore: 82,
+  skillGaps: [
+    { skill: "React Testing Library", reason: "Classmates tried the planner, but the team also requires automated component tests." },
+    { skill: "Form accessibility", reason: "The job requires keyboard and screen reader support. The resume doesn't mention either." },
+    { skill: "TypeScript", reason: "The team prefers TypeScript. The resume shows JavaScript experience but no TypeScript work." },
+  ],
+  preparationPlan: [
+    { day: 1, focus: "Test the task form", tasks: [
+      "Render the planner with React Testing Library and add a task through the form.",
+      "Check that the task appears in the list. Break the submit handler and confirm the test fails.",
+    ] },
+    { day: 2, focus: "Test the filters", tasks: [
+      "Create two tasks, complete one and switch to the Completed filter.",
+      "Assert that only the finished task appears. Switch back to All and check for both tasks.",
+    ] },
+    { day: 3, focus: "Make the form keyboard accessible", tasks: [
+      "Use Tab and Enter to add a task without a mouse. Replace any clickable divs with buttons.",
+      "Delete a task and check that focus moves to the next task or back to the input.",
+    ] },
+    { day: 4, focus: "Check screen reader feedback", tasks: [
+      "Give each field a visible label and connect the title field to its error message.",
+      "Submit an empty title with a screen reader on. Check that you hear the error and how to fix it.",
+    ] },
+    { day: 5, focus: "Model tasks in TypeScript", tasks: [
+      "Define a Task type with an ID, title, completion flag and optional deadline.",
+      "Convert the task row to TypeScript. Pass a string as the completion flag and check the compiler catches it.",
+    ] },
+    { day: 6, focus: "Type the filter options", tasks: [
+      "Define the allowed filter names as a union of string literals. Use it for the filter state and change handler.",
+      "Try an invalid filter name, fix the type error and run the filter tests again.",
+    ] },
+    { day: 7, focus: "Rehearse the updated planner", tasks: [
+      "Run the type check and component tests, then add a task using only the keyboard.",
+      "Give a two-minute demo explaining one bug a test caught, one accessibility fix and one error TypeScript prevented.",
+    ] },
+  ],
+  technicalQuestions: [
+    question("How do you keep the task count and filters in sync?",
+      "React state and derived values",
+      "I keep one list of tasks and a separate filter. On each render I filter that list and count the results. Completing a task updates the original list, so both the count and the visible rows change together."),
+    question("What happens to my tasks when I refresh?",
+      "Browser storage and its limits",
+      "I read the saved JSON from localStorage when the planner starts and save changes after edits. That keeps tasks in the same browser. To sync across devices, I would need an account and a server."),
+    question("How would you handle two assignments with the same title?",
+      "Stable IDs and React keys",
+      "I give each task a unique ID when it is created. I use that ID as the React key and to find the task during edits. Renaming or sorting a task then leaves the other one alone."),
+    question("When should a task due today turn overdue?",
+      "Date boundaries and time zones",
+      "A date-only deadline stays valid through the end of the local day. I compare the due date with the local calendar date in the same year-month-day format. I would test yesterday, today and tomorrow around midnight."),
+    question("How would you test the Completed filter?",
+      "Testing visible behavior",
+      "I would add two tasks, finish one and select Completed. I would check that only the finished task appears, then switch back to All and check that both are still there."),
+    question("How would you prevent a blank task from being saved?",
+      "Form validation",
+      "I trim the title in the submit handler and check it before changing state. If it is empty, I keep the other fields intact, show a message beside the title and focus that field."),
+    question("What if the browser cannot save a change?",
+      "Recovering from storage errors",
+      "I catch the storage error, keep the current tasks in memory and show an unsaved warning. I give the student a way to retry before closing the tab."),
+    question("How would you make the task form easier to use on a phone?",
+      "Responsive CSS",
+      "I would stack the title, date and submit button on narrow screens. I would test long task names at 320 pixels and check that the date input stays within the form."),
+    question("How could a screen reader announce that a task was saved?",
+      "Accessible status updates",
+      "I would keep an empty status region in the page and update its text after saving. That lets a screen reader announce the change while focus stays in the form."),
+    question("How would you represent the planner's filters in TypeScript?",
+      "Restricting state to valid values",
+      "I would define a union of the allowed names, such as 'all', 'active' and 'completed'. I would use it for state and the filter handler so a typo is caught before the app runs."),
+  ],
+  behavioralQuestions: [
+    question("What feedback changed the way the planner works?",
+      "Listening and following up",
+      "A classmate thought a task was deleted when it disappeared from the Active list. I added a confirmation with an Undo action. On the next try, she restored a task without asking for help."),
+    question("What did you leave out of the first version?",
+      "Choosing priorities",
+      "I had one weekend to finish the demo. I postponed color themes and focused on keeping tasks after a refresh. That let classmates use the planner between study sessions."),
+    question("Tell me about a mistake you made while building the planner.",
+      "Taking responsibility",
+      "I used the row number to decide which task to delete. After filtering, the wrong task disappeared. I reproduced it with three tasks, switched to IDs and wrote down the steps for a regression test."),
+    question("How did you resolve a disagreement about overdue tasks?",
+      "Making a team decision",
+      "My teammate wanted to hide overdue work to keep the list short. I worried students would forget it. We tried a separate Overdue filter and agreed to keep unfinished work in the default view."),
+    question("How would you explain local storage to a student?",
+      "Explaining a limitation clearly",
+      "I would say the planner saves tasks in this browser on this device. Opening it on a phone will not bring the list across. I would show that limitation near the save status before someone relies on it."),
+    question("How did you divide the work with your classmate?",
+      "Clarifying ownership",
+      "I handled task storage and filtering while my classmate built the form. We agreed on a sample task object first, then connected the form to the list with that example."),
+    question("What did you do when a classmate found a bug you couldn't reproduce?",
+      "Investigating feedback",
+      "I asked them to show me the exact steps. They refreshed the page with a filter selected, a step I had skipped. I added that sequence to our manual checks."),
+    question("Tell me about a time you helped someone learn a concept.",
+      "Sharing knowledge",
+      "My teammate was unsure why the counter was stale. We traced a completed task from the click to the next render. They then changed the counter to use the filtered list."),
+    question("How would you approach your first assignment in an unfamiliar testing library?",
+      "Learning a new tool",
+      "I would start with one interaction I already know, like adding a task. I would read a small example, write the test and ask a teammate to review it before covering the filters."),
+    question("What would you improve before more students use the planner?",
+      "Identifying risks and measuring progress",
+      "I would watch someone add and finish an assignment using only the keyboard. I would fix the first place they got stuck and repeat the same session to check whether they could finish independently."),
+  ],
+};

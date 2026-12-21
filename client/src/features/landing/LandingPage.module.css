@@ -29,21 +29,12 @@
 .sample h2 { margin: 20px 0 36px; max-width: 10em; }
 .sample strong { color: #111; }
 .sample p { color: #555; line-height: 1.6; margin-top: 20px; }
-.sample p strong { margin-left: 12px; }
-.sample meter { width: min(100%, 290px); height: 18px; }
-.options { display: flex; flex-wrap: wrap; gap: 8px; }
-.options button {
-  color: #111;
-  cursor: pointer;
-  padding: 10px 16px;
-  font-size: 14px;
-  font-weight: 600;
-  border: 1px solid transparent;
-  border-radius: 30px;
-}
-.options button[aria-pressed=false] { background: white; border-color: #ddd; }
-.options button:hover { border-color: #111; }
-.options button[aria-pressed=true] { background: #111; color: white; }
+.score { padding: 18px 20px; border-radius: 14px; background: #e3f7ee; }
+.score label { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-weight: 600; }
+.score strong { font-size: 20px; letter-spacing: -.03em; }
+.score meter { display: block; width: 100%; height: 16px; margin-top: 6px; }
+.score meter::-webkit-meter-bar { background: #c6e4d7; border: none; }
+.score meter::-webkit-meter-optimum-value { background: #237c59; border-radius: 6px; }
 .story {
   background: #f7f7f4;
   border-radius: 20px;
@@ -207,7 +198,7 @@
   .sample article h3, .sample article p, .practiceCard h3, .practiceCard p:not([hidden]) {
     animation: enter .26s ease-out;
   }
-  .controls button, .options button { transition: background-color .18s, color .18s, border-color .18s; }
+  .controls button, .chapters button { transition: background-color .18s, color .18s, border-color .18s; }
   .controls svg, .cards svg, .faq summary::after { transition: transform .22s; }
   .faq details[open] summary::after { transform: rotate(180deg); }
   @supports selector(details::details-content) and (interpolate-size: allow-keywords) {
@@ -277,10 +268,6 @@
   .sample h2 { margin: 12px 0; max-width: none; }
 
   .sample article h3 { margin-top: 22px; }
-  .options button { padding: 10px 12px; }
-}
-@media (max-width: 480px) {
-  .options { display: grid; grid-template-columns: 1fr 1fr; }
 }
 
 .split {
@@ -349,11 +336,11 @@
 }
 
 .story { scroll-margin-top: 20px; }
-.chapters { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 24px; }
+.chapters { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 24px; }
 .chapters button {
   border: 1px solid #ddd;
   background: white;
-  padding: 9px 12px;
+  padding: 10px 6px;
   color: #111;
   border-radius: 24px;
   font-size: 13px;
@@ -366,12 +353,15 @@
 .story .lesson, .gap { border-top: 1px solid #d9d9d3; margin-top: 20px; padding-top: 14px; }
 .lesson summary { display: flex; gap: 12px; align-items: baseline; line-height: 1.45; }
 .lesson summary::-webkit-details-marker { display: none; }
-.lesson summary span { font-size: 13px; color: #53635d; }
+.lesson summary span { font-size: 13px; color: #53635d; white-space: nowrap; }
 .lesson summary::after { content: "+"; margin-left: auto; }
 .lesson[open] summary::after { content: "−"; }
 .lesson[open] summary span { color: #166043; }
-.gap h4 { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 0; font-size: 18px; }
-.gap details { margin-top: 8px; }
+.lesson ul { padding-left: 20px; margin: 8px 0; color: #555; line-height: 1.6; }
+.lesson li + li { margin-top: 8px; }
+@media (max-width: 510px) {
+  .chapters { grid-template-columns: repeat(2, 1fr); }
+}
 @media (max-width: 680px) {
   .story article p { font-size: 15px; }
   .lesson summary { gap: 8px; }
