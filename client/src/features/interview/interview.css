@@ -45,95 +45,115 @@
 @media (max-width: 740px) {
   .cv-results { grid-template-columns: 1fr; }
 }
+.cv-prepare { min-height: 100svh; }
+.cv-prepare :focus-visible { outline: 2px solid #237c59; outline-offset: 3px; }
 .cv-input {
-  width: min(790px, calc(100% - 32px));
   text-align: center;
-  padding-top: clamp(60px, 20svh, 210px);
+  padding: clamp(42px, 11svh, 135px) 0 60px;
 }
-.cv-intro h1 { font-size: clamp(2.7rem, 6vw, 4.15rem); text-wrap: balance; }
-.cv-intro p {
-  color: #5d6558;
-  line-height: 1.6;
-  margin: 20px auto 32px;
+.cv-prepare .cv-input .cv-intro { padding: 0; }
+.cv-input .cv-intro h1 {
+  font-size: clamp(40px, 5.1vw, 72px);
   text-wrap: balance;
 }
-.cv-input .auth-error { white-space: pre-line; text-align: left; }
-.cv-composer, .cv-menu {
-  background: #fff;
-  border: 1px solid #dce0d4;
-  box-shadow: 0 12px 38px #263b1910, 0 2px 6px #263b1906;
-}
+.cv-input .cv-intro p { margin: 20px auto 40px; text-wrap: balance; }
+.cv-input form, .cv-includes { max-width: 860px; margin-inline: auto; }
 .cv-composer {
-  padding: 13px;
-  border-radius: 30px;
   text-align: left;
+  border: 1px solid #d8d8d4;
+  border-radius: 24px;
+  box-shadow: 0 12px 36px #11111109, 0 2px 5px #11111106;
+  padding: 26px 28px 20px;
 }
-.cv-composer:focus-within { border-color: #82946a; }
-.cv-message, .cv-attachments, .cv-file {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-.cv-message { align-items: flex-end; }
-.cv-message textarea {
-  flex: 1;
-  min-width: 0;
-  field-sizing: content;
-  max-height: min(32svh, 260px);
-  min-height: 44px;
-  padding: 10px 0;
-  resize: none;
+.cv-composer label { display: block; font-size: 16px; font-weight: 650; letter-spacing: -.02em; }
+.cv-composer textarea {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
   font: inherit;
-  line-height: 24px;
+  line-height: 1.55;
+  margin-top: 8px;
+  min-height: 112px;
+  max-height: max(155px, 32svh);
+  field-sizing: content;
+  padding: 4px 0;
+  resize: vertical;
   color: inherit;
-  border: none;
-  outline: none;
+  border: 0;
+  background: transparent;
 }
-.cv-composer button { border: none; cursor: pointer; }
-.cv-composer button:disabled { cursor: wait; opacity: .65; }
-.cv-add, .cv-send {
-  width: 44px;
-  height: 44px;
-  display: grid;
-  place-items: center;
-  border-radius: 50%;
-  font-size: 26px;
-  line-height: 1;
-  background: #f0f3ea;
-  color: #37432c;
-}
-.cv-add:hover, .cv-add[data-popup-open] { background: #dae5c6; }
-.cv-send { background: #314329; color: white; }
-.cv-send:hover { background: #52663e; }
-.cv-menu { padding: 6px; border-radius: 16px; width: min(265px, 90vw); }
-.cv-menu [role=menuitem] {
+.cv-composer textarea::placeholder { color: #707070; }
+.cv-composer:has(textarea:focus) { border-color: #237c59; box-shadow: 0 0 0 3px #237c591a; }
+.cv-composer textarea:focus-visible { outline: none; }
+.cv-toolbar, .cv-attachment, .cv-attachment button, .cv-includes, .cv-includes li {
   display: flex;
   align-items: center;
+}
+.cv-toolbar {
   justify-content: space-between;
-  padding: 13px;
-  border-radius: 10px;
-  font-size: 15px;
-  cursor: pointer;
-  outline: none;
+  gap: 16px;
+  border-top: 1px solid #e7e7e4;
+  padding-top: 18px;
+  margin-top: 14px;
 }
-.cv-menu [data-highlighted] { background: #eff3e8; }
-.cv-menu small { color: #616a57; }
-.cv-attachments { flex-wrap: wrap; gap: 6px; }
-.cv-attachments:not(:empty) { margin: 2px 4px 12px; }
-.cv-attachments button, .cv-file {
-  background: #f3f4f0;
-  color: #37432c;
-  font-size: 13px;
-  border-radius: 14px;
-  max-width: 100%;
+.cv-toolbar > button, .cv-attachment svg { flex-shrink: 0; }
+.cv-upload, .cv-attachment button { min-width: 0; }
+.cv-attachment { gap: 12px; }
+.cv-attachment button {
+  background: #f5f5f2;
+  padding: 0 16px;
+  height: 44px;
+  gap: 7px;
+  color: inherit;
+  border-radius: 30px;
+  font-size: 14px;
+  font-weight: 600;
+  border: none;
 }
-.cv-attachments button { padding: 9px 12px; }
-.cv-attachments button:is(:hover, [aria-pressed=true]) { background: #e2ecd3; }
-.cv-file { gap: 0; }
-.cv-file button:first-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.cv-file button:last-child { font-size: 19px; padding: 5px 10px; }
-@media (max-width: 480px) {
-  .cv-message { gap: 8px; }
-  .cv-composer { padding: 9px; }
-  .cv-intro p { font-size: 15px; }
+.cv-attachment span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cv-attachment button:has(+ button) { background: #e3f7ee; color: #185438; }
+.cv-attachment button + button { padding: 0; justify-content: center; flex: 0 0 44px; }
+.cv-attachment button:enabled:hover { background: #e9e9e6; }
+.cv-attachment small { font-size: 13px; color: #666; }
+.cv-input .cv-field-error { margin-top: 9px; color: #a33220; font-size: 14px; line-height: 1.4; }
+.cv-input .cv-feedback {
+  text-align: left;
+  padding: 16px 20px;
+  margin-top: 20px;
+  background: #fff1ed;
+  border-radius: 16px;
+  color: #762e1d;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.cv-feedback button { margin-top: 14px; color: #111; background: white; }
+.cv-input .cv-progress { margin-top: 20px; color: #525252; }
+.cv-input .spinner { border-color: #ffffff66; border-top-color: white; }
+.cv-includes {
+  list-style: none;
+  padding: 0;
+  margin-block: 30px 0;
+  gap: 16px;
+  justify-content: space-between;
+  color: #454545;
+  font-size: 14px;
+  font-weight: 550;
+  letter-spacing: -.02em;
+}
+.cv-includes li { text-align: left; gap: 9px; }
+.cv-includes svg { flex-shrink: 0; color: #111; border-radius: 9px; padding: 6px; }
+@media (max-width: 860px) {
+  .cv-includes { display: grid; grid-template-columns: 1fr 1fr; max-width: 480px; }
+}
+@media (max-width: 680px) {
+  .cv-input { padding: 36px 0; }
+  .cv-input .cv-intro h1 { font-size: clamp(35px, 9.6vw, 48px); }
+  .cv-input .cv-intro p { margin: 16px auto 26px; }
+  .cv-composer { padding: 20px 16px 16px; border-radius: 20px; }
+  .cv-toolbar { flex-direction: column; align-items: stretch; margin-top: 8px; padding-top: 14px; }
+  .cv-attachment { justify-content: space-between; gap: 6px; }
+  .cv-attachment button { padding-inline: 12px; font-size: 13px; }
+  .cv-attachment small { font-size: 12px; }
+  .cv-includes { gap: 14px 10px; font-size: 13px; margin-top: 24px; }
+  .cv-includes li { gap: 7px; }
 }

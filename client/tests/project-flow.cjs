@@ -3,6 +3,111 @@ const { chromium } = require("playwright");
 const assert = require("node:assert/strict");
 const path = require("node:path");
 const base = "http://localhost:5173";
+
+async function checkSamplePlayback(page) {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.goto(base);
+  const story = page.locator("#sample-pages");
+  const play = story.getByRole("button", { name: "Play sample report" });
+  const pause = story.getByRole("button", { name: "Pause sample report" });
+  const timer = story.locator('[aria-hidden="true"] > span > span');
+  const state = (value) => page.locator(`#sample-pages[data-playing="${value}"]`).waitFor();
+  await state(false);
+  await story.evaluate(el => el.scrollIntoView({ behavior: "instant" }));
+  await state(true);
+  assert.equal(await pause.innerText(), "");
+  assert.equal(await pause.locator("svg").count(), 1);
+  assert.equal(await timer.evaluate(el => el.getAnimations()[0].effect.getTiming().duration), 6000);
+  await pause.click();
+  await state(false);
+  assert.equal(await play.innerText(), "");
+  const elapsed = await timer.evaluate(el => el.getAnimations()[0].currentTime);
+  await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
+  await story.evaluate(el => el.scrollIntoView({ behavior: "instant" }));
+  await play.click();
+  await state(true);
+  assert.ok(await timer.evaluate(el => el.getAnimations()[0].currentTime) >= elapsed);
+  const height = (await story.boundingBox()).height;
+  for (const label of ["Behavioral", "Skill gaps", "Prep plan", "Technical"]) {
+    // Finish the real CSS animation without waiting for each chapter.
+    await timer.evaluate(el => el.getAnimations()[0].finish());
+    await story.getByRole("button", { name: label, pressed: true }).waitFor();
+    assert.doesNotMatch(await story.innerText(), /page \d+ of \d+/i);
+    assert.equal((await story.boundingBox()).height, height);
+  }
+  await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
+  await state(false);
+  await story.evaluate(el => el.scrollIntoView({ behavior: "instant" }));
+  await state(true);
+  await story.getByRole("button", { name: "Technical", exact: true }).first().click();
+  await play.waitFor();
+  await play.click();
+  await story.locator("summary").nth(1).click();
+  await play.waitFor();
+  await story.getByRole("button", { name: "View sample full screen" }).click();
+  const viewer = page.getByRole("dialog");
+  const fill = viewer.locator('[aria-current="step"] > span > span:last-child');
+  assert.equal(await fill.evaluate(el => el.getAnimations()[0].effect.getTiming().duration), 6000);
+  await fill.evaluate(el => el.getAnimations()[0].finish());
+  await viewer.getByText("Question 2 of 10").waitFor();
+  await viewer.getByRole("button", { name: "Show answer" }).click();
+  await viewer.getByRole("button", { name: "Play report" }).waitFor();
+  await page.keyboard.press("Escape");
+  await viewer.waitFor({ state: "detached" });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await play.waitFor({ state: "detached" });
+  assert.equal(await timer.count(), 0);
+}
+
+async function checkSampleReport(page) {
+  const sample = page.locator("#sample");
+  const report = sample.getByRole("article");
+  const chapters = sample.getByRole("group", { name: "Report chapters" });
+  const labels = ["Technical", "Behavioral", "Skill gaps", "Prep plan"];
+  for (const width of [1360, 375]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto(base);
+    await page.getByRole("button", { name: "View sample report" }).click();
+    const viewer = page.getByRole("dialog");
+    await viewer.getByText("Question 1 of 10").waitFor();
+    assert.equal(await viewer.getByRole("button", { name: "Pause report" }).count(), 0);
+    await viewer.getByRole("button", { name: "Show answer" }).click();
+    await viewer.getByText("Suggested answer").waitFor();
+    assert.ok(await viewer.evaluate(el => el.scrollWidth === el.clientWidth));
+    await viewer.getByRole("button", { name: "Use dark theme" }).click();
+    await viewer.getByRole("button", { name: "Use light theme" }).waitFor();
+    await viewer.getByRole("button", { name: "Close report viewer" }).click();
+    await page.locator("#features a").first().click();
+    assert.doesNotMatch(await sample.innerText(), /2 projects|both projects|Weather app/i);
+    assert.equal(await sample.getByRole("meter").getAttribute("value"), "82");
+    assert.ok(await sample.getByRole("button", { name: "Back" }).isDisabled());
+    for (const [index, label] of labels.entries()) {
+      await chapters.getByRole("button", { name: label, pressed: true }).waitFor();
+      assert.ok(await sample.evaluate(el => el.scrollWidth <= el.clientWidth));
+      const rows = report.locator("details");
+      if (index === 2) {
+        assert.equal(await report.locator("strong").count(), 3);
+      } else if (index === 3) {
+        assert.equal(await rows.count(), 7);
+        await rows.nth(1).locator("summary").click();
+        assert.ok(await rows.nth(1).locator("ul").isVisible());
+      } else {
+        assert.equal(await rows.count(), 10);
+        assert.match(await rows.first().innerText(), /^01/);
+        await rows.last().locator("summary").click();
+        assert.ok(await rows.last().getByText("Sample answer").isVisible());
+      }
+      await sample.getByRole("button", { name: labels[index + 1] ?? "Start over" }).last().click();
+    }
+    await chapters.getByRole("button", { name: "Technical", pressed: true }).waitFor();
+    await page.locator("#features a").last().click();
+    await report.getByRole("heading", { name: "7-day preparation plan" }).waitFor();
+    await sample.getByRole("button", { name: "Back" }).click();
+    await report.getByRole("heading", { name: "3 skills missing from the resume" }).waitFor();
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
+}
+
 async function main() {
   const browser = await chromium.launch({ channel: "chrome" });
   try {
@@ -22,7 +127,7 @@ async function main() {
     const gap = { skill: "Testing", reason: "The job calls for Testing, but your resume gives no example of checking how the API responds to invalid input." };
     const projects = [{ name: "Planner", skillGaps: [] }, { name: "Weather app", skillGaps: [] }];
     const extraRequests = [];
-    const signed = true;
+    let signed = false;
     const errors = [];
     page.on("pageerror", (e) => errors.push(e.message));
     await page.route("**/api/**", (r) => {
@@ -67,9 +172,41 @@ async function main() {
       extraRequests.push(url);
       return reply({}, 404);
     });
+    await checkSamplePlayback(page);
+    await checkSampleReport(page);
+    assert.equal(calls, 0);
+    signed = true;
     await page.goto(base + "/interview");
     await page.locator("textarea").waitFor();
     assert.equal(await page.getByRole("radio").count(), 0);
+    const upload = page.getByRole("button", { name: "Upload resume" });
+    await page.getByLabel("Generate interview report").click();
+    await page.getByText("Upload your resume as a PDF.").waitFor();
+    await page.getByText("Paste the job requirements and responsibilities.").waitFor();
+    assert.equal(calls, 0);
+    const choosing = page.waitForEvent("filechooser");
+    await upload.click();
+    await (await choosing).setFiles({
+      name: "empty.pdf",
+      mimeType: "application/pdf",
+      buffer: Buffer.alloc(0),
+    });
+    await page.getByText("Choose a non-empty PDF up to 5 MB.").waitFor();
+    await page.locator("textarea").evaluate(field => {
+      const dataTransfer = new DataTransfer();
+      dataTransfer.items.add(new File(["%PDF-1.4 synthetic"], "resume-" + "long".repeat(30) + ".pdf", { type: "application/pdf" }));
+      field.dispatchEvent(new DragEvent("drop", { dataTransfer, bubbles: true }));
+    });
+    await page.getByRole("button", { name: /Replace resume/ }).waitFor();
+    assert.equal(await page.getByRole("alert").count(), 1);
+    const originalSize = page.viewportSize();
+    for (const width of [320, 390, 1440]) {
+      await page.setViewportSize({ width, height: 844 });
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `Overflow at ${width}px`);
+    }
+    await page.setViewportSize(originalSize);
+    await page.getByRole("button", { name: "Remove resume" }).click();
+    await upload.waitFor();
     await page
       .locator("input[type=file]")
       .setInputFiles({
@@ -85,6 +222,24 @@ async function main() {
     assert.equal(await page.locator("textarea").inputValue(), posting);
     assert.equal(calls, 1);
     await page.getByRole("button", { name: "Retry report" }).click();
+    const viewer = page.getByRole("dialog", { name: "Your interview report" });
+    await viewer.getByText("Technical question 1", { exact: true }).waitFor();
+    await viewer.getByRole("button", { name: "Show answer" }).click();
+    await viewer.getByText("Example", { exact: false }).waitFor();
+    for (let i = 0; i < 10; i++) await page.keyboard.press("ArrowRight");
+    await viewer.getByText("Behavioral question 1", { exact: true }).waitFor();
+    await viewer.getByRole("button", { name: "Skill gaps" }).click();
+    await viewer.getByText(gap.reason).waitFor();
+    await page.keyboard.press("ArrowLeft");
+    await viewer.getByText("Behavioral question 10").waitFor();
+    await viewer.getByRole("button", { name: "Preparation plan" }).click();
+    await viewer.getByText("Practice 1").waitFor();
+    for (let i = 0; i < 6; i++) await page.keyboard.press("ArrowRight");
+    await viewer.getByText("Day 7 of 7").waitFor();
+    await viewer.getByRole("button", { name: "Done" }).click();
+    await page.getByRole("button", { name: "View full screen" }).click();
+    await viewer.getByText("Technical question 1", { exact: true }).waitFor();
+    await page.keyboard.press("Escape");
     await page.getByRole("heading", { name: "Missing hard skills" }).waitFor();
     assert.equal(await page.getByRole("combobox").count(), 0);
     assert.equal(await page.locator(".cv-gap").count(), 2);
