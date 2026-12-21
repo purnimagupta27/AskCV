@@ -36,6 +36,7 @@
 .score meter::-webkit-meter-bar { background: #c6e4d7; border: none; }
 .score meter::-webkit-meter-optimum-value { background: #237c59; border-radius: 6px; }
 .story {
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   background: #f7f7f4;
   border-radius: 20px;
   padding: clamp(20px, 3vw, 38px);
@@ -43,11 +44,35 @@
   flex-direction: column;
   min-width: 0;
 }
-.progress { display: flex; gap: 6px; margin-bottom: 22px; }
-.progress span { flex: 1; height: 5px; border-radius: 6px; background: #deded8; }
-.progress [data-active=true] { background: #369b77; }
-.story article { flex: 1; min-height: 288px; }
-.story article small { font-size: 11px; letter-spacing: .09em; }
+.playback { display: flex; align-items: center; gap: 16px; margin-bottom: 18px; }
+.progress { display: flex; flex: 1; gap: 6px; }
+.progress > span { flex: 1; height: 5px; border-radius: 6px; background: #deded8; overflow: hidden; }
+.progress [data-complete=true], .timer { background: #237c59; }
+.timer { display: block; height: 100%; }
+.toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 86px;
+  min-height: 36px;
+  border: 1px solid #c8e5d8;
+  border-radius: 20px;
+  background: #e3f7ee;
+  color: #185438;
+  font-size: 13px;
+  font-weight: 600;
+}
+.story article {
+  height: clamp(380px, 52svh, 470px);
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #a6b6ac transparent;
+  padding-right: 8px;
+}
+.story > small { font-size: 11px; letter-spacing: .09em; }
+.story :focus-visible { outline: 2px solid #237c59; outline-offset: 3px; }
+.story summary:focus-visible { outline-offset: -2px; }
 .story details { margin-top: 18px; }
 .story summary { cursor: pointer; font-weight: 600; padding: 6px 0; }
 
@@ -55,7 +80,6 @@
 .story .controls { border-top: 1px solid #d9d9d3; padding-top: 20px; margin-top: 22px; }
 .story .controls button:disabled { background: transparent; color: #777; border-color: #ccc; cursor: default; }
 @media (max-width: 880px) {
-  .story article { min-height: 0; }
   .story .controls { margin-top: 18px; }
 }
 
@@ -195,9 +219,24 @@
     .cards a:nth-child(4) { animation-delay: 195ms; }
   }
   .sample meter[data-revealed] { animation: score .85s cubic-bezier(.22,.7,.2,1); }
-  .sample article h3, .sample article p, .practiceCard h3, .practiceCard p:not([hidden]) {
+  .practiceCard h3, .practiceCard p:not([hidden]) {
     animation: enter .26s ease-out;
   }
+  /* One clock drives the progress fill and the page change. */
+  .timer { animation: advance 10s linear both paused; }
+  .story[data-playing=true] .timer { animation-play-state: running; }
+  .story[data-playing=true] article > div > * {
+    transition: opacity 250ms var(--ease-out), transform 250ms var(--ease-out);
+    @starting-style {
+      opacity: 0;
+      transform: translateY(8px);
+    }
+  }
+  .story[data-playing=true] article > div > :nth-child(2) { transition-delay: 50ms; }
+  .story[data-playing=true] article > div > :nth-child(3) { transition-delay: 100ms; }
+  .story[data-playing=true] article > div > :nth-child(n+4) { transition-delay: 150ms; }
+  .toggle { transition: background-color 150ms ease, transform 125ms var(--ease-out); }
+  .toggle:active:not(:focus-visible) { transform: scale(.97); }
   .controls button, .chapters button { transition: background-color .18s, color .18s, border-color .18s; }
   .controls svg, .cards svg, .faq summary::after { transition: transform .22s; }
   .faq details[open] summary::after { transform: rotate(180deg); }
@@ -211,10 +250,15 @@
     }
     .faq details[open]::details-content { block-size: auto; opacity: 1; }
   }
-  @media (hover: hover) {
+  @media (hover: hover) and (pointer: fine) {
+    .toggle:hover { background: #cfefdf; }
     .cards a:hover { transform: translateY(-4px); }
     .primary:hover svg, .controls button:hover svg, .cards a:hover svg { transform: translateX(3px); }
   }
+}
+@keyframes advance {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(0); }
 }
 @keyframes enter {
   from { opacity: 0; translate: 0 14px; }
@@ -361,6 +405,7 @@
 .lesson li + li { margin-top: 8px; }
 @media (max-width: 510px) {
   .chapters { grid-template-columns: repeat(2, 1fr); }
+  .story article { height: clamp(420px, 57svh, 520px); }
 }
 @media (max-width: 680px) {
   .story article p { font-size: 15px; }

@@ -92,6 +92,39 @@ function Wordmark() {
   );
 }
 
+function useSamplePlayback() {
+  const story = useRef<HTMLDivElement>(null);
+  const [paused, setPaused] = useState(false);
+  const [visible, setVisible] = useState(false);
+  const [hidden, setHidden] = useState(document.hidden);
+  const [reduced, setReduced] = useState(() => matchMedia("(prefers-reduced-motion: reduce)").matches);
+
+  useEffect(() => {
+    const preview = story.current;
+    if (!preview || !("IntersectionObserver" in window)) return;
+    const observer = new IntersectionObserver(([entry]) => {
+      setVisible(entry.intersectionRatio >= 0.5);
+    }, { threshold: 0.5 });
+    observer.observe(preview);
+    const motion = matchMedia("(prefers-reduced-motion: reduce)");
+    const updateMotion = () => setReduced(motion.matches);
+    const updateVisibility = () => setHidden(document.hidden);
+    motion.addEventListener("change", updateMotion);
+    document.addEventListener("visibilitychange", updateVisibility);
+    return () => {
+      observer.disconnect();
+      motion.removeEventListener("change", updateMotion);
+      document.removeEventListener("visibilitychange", updateVisibility);
+    };
+  }, []);
+
+  return {
+    story, paused, setPaused,
+    enabled: !reduced && "IntersectionObserver" in window,
+    playing: visible && !hidden && !paused && !reduced,
+  };
+}
+
 export default function LandingPage() {
   const { user, status } = useAppSelector((state) => state.auth);
   const [params, setParams] = useSearchParams();
@@ -137,10 +170,15 @@ export default function LandingPage() {
   const [chapter, setChapter] = useState(0);
   const current = features[chapter];
   const last = chapter === features.length - 1;
-  const story = useRef<HTMLDivElement>(null);
+  const { story, paused, setPaused, enabled, playing } = useSamplePlayback();
+
+  function selectChapter(next: number) {
+    setPaused(true);
+    setChapter(next);
+  }
 
   function changeChapter(next: number) {
-    setChapter(next);
+    selectChapter(next);
     story.current?.focus({ preventScroll: true });
     story.current?.scrollIntoView({ block: "start" });
   }
@@ -213,18 +251,40 @@ export default function LandingPage() {
             <p><b>Sample resume</b><br />{sampleResume}</p>
             <p><b>Job description</b><br />{sampleJob}</p>
           </div>
-          <div id="sample-pages" className={styles.story} ref={story} tabIndex={-1} aria-label="Sample report section" role="region">
-            <div className={styles.progress} aria-hidden="true">
-              {features.map(({ label }, i) => <span key={label} data-active={i <= chapter} />)}
+          <div id="sample-pages" className={styles.story} ref={story} tabIndex={-1} aria-label="Sample report section" role="region"
+            data-playing={playing}>
+            <div className={styles.playback}>
+              <div className={styles.progress} aria-hidden="true">
+                {features.map(({ label }, i) => (
+                  <span key={label} data-complete={i < chapter || (!enabled && i === chapter)}>
+                    {enabled && i === chapter && (
+                      <span className={styles.timer} onAnimationEnd={() => {
+                        if (playing) setChapter((chapter + 1) % features.length);
+                      }} />
+                    )}
+                  </span>
+                ))}
+              </div>
+              {enabled && (
+                <button type="button" className={styles.toggle} onClick={() => setPaused(!paused)}
+                  aria-label={paused ? "Play sample report" : "Pause sample report"}>
+                  <svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="currentColor">
+                    <path d={paused ? "M4 2v12l10-6z" : "M3 2h3.5v12H3zM9.5 2H13v12H9.5z"} />
+                  </svg>
+                  {paused ? "Play" : "Pause"}
+                </button>
+              )}
             </div>
-            <div className={styles.chapters} role="group" aria-label="Report chapters">
+            <div className={styles.chapters} role="group" aria-label="Report chapters" onFocus={() => setPaused(true)}>
               {features.map(({ label }, i) => (
-                <button key={label} aria-pressed={chapter === i} onClick={() => setChapter(i)}>{label}</button>
+                <button key={label} aria-pressed={chapter === i} onClick={() => selectChapter(i)}>{label}</button>
               ))}
             </div>
-            <article aria-labelledby="sample-heading">
-              <small aria-live="polite" aria-atomic="true">Page {chapter + 1} of {features.length} &middot; {current.label}</small>
-              <div key={chapter}>
+            <small aria-live={playing ? "off" : "polite"} aria-atomic="true">Page {chapter + 1} of {features.length} &middot; {current.label}</small>
+            <article key={chapter} aria-labelledby="sample-heading" tabIndex={0}
+              onFocus={() => setPaused(true)} onPointerDown={() => setPaused(true)}
+              onScroll={() => setPaused(true)}>
+              <div>
                 {current.questions && (
                   <>
                     <h3 id="sample-heading">{current.questions.length} {current.label.toLowerCase()} questions</h3>
@@ -263,7 +323,7 @@ export default function LandingPage() {
                 )}
               </div>
             </article>
-            <div className={styles.controls}>
+            <div className={styles.controls} onFocus={() => setPaused(true)}>
               <button disabled={chapter === 0} onClick={() => changeChapter(chapter - 1)}>Back</button>
               <button onClick={() => changeChapter(last ? 0 : chapter + 1)}>
                 {last ? "Start over" : features[chapter + 1].label} <Arrow />
