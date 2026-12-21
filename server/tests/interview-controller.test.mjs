@@ -155,6 +155,8 @@ test("incomplete report after successful validation never reaches MongoDB", asyn
   assert.equal(calls,2);
   assert.equal(res.statusCode,502);
   assert.equal(res.body.stage,"interview_report");
+  assert.equal(res.body.detail,"question_count");
+  assert.doesNotMatch(JSON.stringify(res.body), /Jane Doe|React developer/);
 });
 
 test("image-only PDF returns a resume extraction error", async () => {
@@ -167,4 +169,37 @@ test("image-only PDF returns a resume extraction error", async () => {
   await controller(request(pdfWithText("")), res);
   assert.equal(res.statusCode, 422);
   assert.match(res.body.errors.resume, /extractable text/i);
+});
+
+test("a corrected plan is saved once with the original questions", async () => {
+  const questions = kind => Array.from({length:10}, (_, i) =>
+    ({question:kind + " " + i, intention:"Reason", answer:"Example"}));
+  const days = Array.from({length:7}, (_, i) =>
+    ({day:i+1, focus:"Review", tasks:["Practice a job-specific task"]}));
+  const draft = {matchScore:75, projects:[], technicalQuestions:questions("Technical"),
+    behavioralQuestions:questions("Behavioral"), preparationPlan:days};
+  const analysis = {skillAnalysis:"complete", skillGaps:[
+    {skill:"Docker", priority:"required", reason:"Missing Docker.", severity:"high"},
+  ]};
+  const saved = [];
+  let calls = 0;
+  const controller = createGenerateInterviewController({
+    validate: async () => ({valid:true, errors:{}, analysis}),
+    generate: (input, verified) => generateInterviewReport(input, verified, async () => {
+      if (++calls === 1) return JSON.stringify(draft);
+      return JSON.stringify({preparationPlan:[
+        {day:1, focus:"Docker", tasks:["Run the application in a container"]}, ...days.slice(1),
+      ]});
+    }),
+    save: async doc => { saved.push(doc); return {id:"corrected"}; },
+  });
+  const res = response();
+  await controller(request(),res);
+  assert.equal(res.statusCode, 201);
+  assert.equal(calls, 2);
+  assert.equal(saved.length, 1);
+  assert.equal(saved[0].preparationPlans[0].focus, "Docker");
+  assert.deepEqual(res.body.preparationPlan, saved[0].preparationPlans);
+  assert.deepEqual(saved[0].technicalQuestions, draft.technicalQuestions);
+  assert.deepEqual(saved[0].behavioralQuestions, draft.behavioralQuestions);
 });
