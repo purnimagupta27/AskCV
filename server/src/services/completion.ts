@@ -9,6 +9,13 @@ const corrections = {
   job_quote_mismatch: "Copy jobQuote verbatim from jobDescription, without adding punctuation or rewriting.",
   skill_name_mismatch: "Copy the skill name exactly as written inside jobQuote. Do not rename it.",
   resume_quote_mismatch: "Copy evidence quotes verbatim from the resume. Use [] if unsupported.",
+  invalid_score: "Score the resume between 0 and 100.",
+  question_count: "Use exactly the requested question counts.",
+  incomplete_question: "Supply a question, intention and answer for each entry.",
+  duplicate_question: "Return distinct questions across both sections.",
+  invalid_plan: "Use days 1 through 7, each with a focus and at least one task.",
+  missing_gap: "Use each verified skill name verbatim in a focus or task.",
+  gap_order: "Cover required skills before preferred ones.",
   empty_skill_extraction: "Include all explicit hard skills, even those already present in the resume.",
 };
 type OutputDetail = keyof typeof corrections;

@@ -214,3 +214,72 @@ test("transient upstream failures get one retry, permanent errors get none", asy
     assert.equal(delays.length, calls - 1);
   }
 });
+
+test("repair only a missing gap without losing valid questions or projects", async () => {
+  const verified = {skillAnalysis:"complete", skillGaps:[
+    {skill:"Docker", priority:"required", reason:"Missing Docker."},
+    {skill:"AWS", priority:"preferred", reason:"Optional AWS."},
+  ]};
+  const initial = { ...report(), preparationPlan: plan("Docker"),
+    projects:[{name:"Planner", excerpts:["Sample"]}] };
+  const requests = [];
+  const result = await generateInterviewReport(input, verified, async (_, prompt, data, schema) => {
+    requests.push(Object.keys(schema.shape));
+    assert.deepEqual(data.skillGaps.map(gap => gap.day), [1, 2]);
+    if (requests.length === 1) return JSON.stringify(initial);
+    assert.match(prompt, /verbatim/);
+    // Even a stray broken question section in the retry must not replace valid work.
+    return JSON.stringify({ preparationPlan: plan("Docker", "AWS"), technicalQuestions: [] });
+  });
+  assert.equal(requests.length, 2);
+  assert.deepEqual(requests[1], ["preparationPlan"]);
+  assert.deepEqual(result.technicalQuestions, initial.technicalQuestions);
+  assert.deepEqual(result.behavioralQuestions, initial.behavioralQuestions);
+  assert.equal(result.projects[0].name, "Planner");
+  assert.equal(result.preparationPlan[1].focus, "AWS");
+});
+
+test("repair a duplicate across sections and a blank answer with two new questions", async () => {
+  const initial = report();
+  initial.technicalQuestions[2].answer = " ";
+  initial.behavioralQuestions[4].question = "TECHNICAL 0?";
+  let calls = 0;
+  const result = await generateInterviewReport(input, analysis, async (_, prompt, data, schema) => {
+    if (++calls === 1) return JSON.stringify(initial);
+    assert.deepEqual(Object.keys(schema.shape).sort(), ["behavioralQuestions", "technicalQuestions"]);
+    assert.match(prompt, /exactly 1 new technical/);
+    assert.equal(data.existingQuestions.length, 18);
+    return JSON.stringify({technicalQuestions: rows("Replacement T",1), behavioralQuestions: rows("Replacement B",1)});
+  });
+  assert.equal(calls, 2);
+  assert.equal(result.technicalQuestions.length, 10);
+  assert.equal(result.behavioralQuestions.length, 10);
+  assert.deepEqual(result.preparationPlan, initial.preparationPlan);
+  assert.equal(result.matchScore, 70);
+});
+
+test("a shuffled but complete plan needs no retry", async () => {
+  let calls = 0;
+  const result = await generateInterviewReport(input, analysis, async () => {
+    calls++;
+    return JSON.stringify({...report(), preparationPlan: plan().reverse()});
+  });
+  assert.equal(calls, 1);
+  assert.deepEqual(result.preparationPlan, plan());
+});
+
+test("unusable repairs return a specific detail and stop after two attempts", async () => {
+  const verified = {skillAnalysis:"complete",skillGaps:[{skill:"Docker",priority:"required",reason:"Missing Docker."}]};
+  for (const [invalid, detail] of [
+    [report(), "missing_gap"],
+    [{...report(), preparationPlan: []}, "invalid_plan"],
+    [{...report(), matchScore: 150, preparationPlan:plan("Docker")}, "invalid_score"],
+  ]) {
+    let calls = 0;
+    await assert.rejects(generateInterviewReport(input, verified, async () => {
+      calls++;
+      return JSON.stringify(invalid);
+    }), {stage:"interview_report", reason:"invalid_output", detail});
+    assert.equal(calls, 2);
+  }
+});
