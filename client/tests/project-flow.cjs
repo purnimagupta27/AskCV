@@ -3,6 +3,45 @@ const { chromium } = require("playwright");
 const assert = require("node:assert/strict");
 const path = require("node:path");
 const base = "http://localhost:5173";
+
+async function checkSampleReport(page) {
+  const sample = page.locator("#sample");
+  const report = sample.getByRole("article");
+  const chapters = sample.getByRole("group", { name: "Report chapters" });
+  const labels = ["Skill gaps", "Prep plan", "Technical", "Behavioral"];
+  for (const width of [1360, 375]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto(base);
+    await page.locator("#features a").first().click();
+    assert.doesNotMatch(await sample.innerText(), /2 projects|both projects|Weather app/i);
+    assert.equal(await sample.getByRole("meter").getAttribute("value"), "82");
+    assert.equal(await report.locator("strong").count(), 3);
+    assert.ok(await sample.getByRole("button", { name: "Back" }).isDisabled());
+    for (const [index, label] of labels.entries()) {
+      await chapters.getByRole("button", { name: label, pressed: true }).waitFor();
+      assert.ok(await sample.evaluate(el => el.scrollWidth <= el.clientWidth));
+      const rows = report.locator("details");
+      if (index === 1) {
+        assert.equal(await rows.count(), 7);
+        await rows.nth(1).locator("summary").click();
+        assert.ok(await rows.nth(1).locator("ul").isVisible());
+      } else if (index >= 2) {
+        assert.equal(await rows.count(), 10);
+        assert.match(await rows.first().innerText(), /^01/);
+        await rows.last().locator("summary").click();
+        assert.ok(await rows.last().getByText("Sample answer").isVisible());
+      }
+      await sample.getByRole("button", { name: labels[index + 1] ?? "Start over" }).last().click();
+    }
+    await chapters.getByRole("button", { name: "Skill gaps", pressed: true }).waitFor();
+    await page.locator("#features a").last().click();
+    await report.getByRole("heading", { name: "10 behavioral questions" }).waitFor();
+    await sample.getByRole("button", { name: "Back" }).click();
+    await report.getByRole("heading", { name: "10 technical questions" }).waitFor();
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
+}
+
 async function main() {
   const browser = await chromium.launch({ channel: "chrome" });
   try {
@@ -22,7 +61,7 @@ async function main() {
     const gap = { skill: "Testing", reason: "The job calls for Testing, but your resume gives no example of checking how the API responds to invalid input." };
     const projects = [{ name: "Planner", skillGaps: [] }, { name: "Weather app", skillGaps: [] }];
     const extraRequests = [];
-    const signed = true;
+    let signed = false;
     const errors = [];
     page.on("pageerror", (e) => errors.push(e.message));
     await page.route("**/api/**", (r) => {
@@ -67,6 +106,9 @@ async function main() {
       extraRequests.push(url);
       return reply({}, 404);
     });
+    await checkSampleReport(page);
+    assert.equal(calls, 0);
+    signed = true;
     await page.goto(base + "/interview");
     await page.locator("textarea").waitFor();
     assert.equal(await page.getByRole("radio").count(), 0);
