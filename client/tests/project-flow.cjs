@@ -4,6 +4,46 @@ const assert = require("node:assert/strict");
 const path = require("node:path");
 const base = "http://localhost:5173";
 
+async function checkSamplePlayback(page) {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.goto(base);
+  const story = page.locator("#sample-pages");
+  const play = story.getByRole("button", { name: "Play sample report" });
+  const pause = story.getByRole("button", { name: "Pause sample report" });
+  const timer = story.locator('[aria-hidden="true"] > span > span');
+  const state = (value) => page.locator(`#sample-pages[data-playing="${value}"]`).waitFor();
+  await state(false);
+  await story.evaluate(el => el.scrollIntoView({ behavior: "instant" }));
+  await state(true);
+  await pause.click();
+  await state(false);
+  const elapsed = await timer.evaluate(el => el.getAnimations()[0].currentTime);
+  await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
+  await story.evaluate(el => el.scrollIntoView({ behavior: "instant" }));
+  await play.click();
+  await state(true);
+  assert.ok(await timer.evaluate(el => el.getAnimations()[0].currentTime) >= elapsed);
+  const height = (await story.boundingBox()).height;
+  for (const label of ["Prep plan", "Technical", "Behavioral", "Skill gaps"]) {
+    // Finish the real CSS animation without waiting ten seconds per chapter.
+    await timer.evaluate(el => el.getAnimations()[0].finish());
+    await story.getByRole("button", { name: label, pressed: true }).waitFor();
+    assert.equal((await story.boundingBox()).height, height);
+  }
+  await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
+  await state(false);
+  await story.evaluate(el => el.scrollIntoView({ behavior: "instant" }));
+  await state(true);
+  await story.getByRole("button", { name: "Technical", exact: true }).first().click();
+  await play.waitFor();
+  await play.click();
+  await story.locator("summary").nth(1).click();
+  await play.waitFor();
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await play.waitFor({ state: "detached" });
+  assert.equal(await timer.count(), 0);
+}
+
 async function checkSampleReport(page) {
   const sample = page.locator("#sample");
   const report = sample.getByRole("article");
@@ -106,6 +146,7 @@ async function main() {
       extraRequests.push(url);
       return reply({}, 404);
     });
+    await checkSamplePlayback(page);
     await checkSampleReport(page);
     assert.equal(calls, 0);
     signed = true;
