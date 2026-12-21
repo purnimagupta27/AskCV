@@ -123,7 +123,7 @@ test("incomplete skill analysis blocks report generation and database writes", a
     validate: input => validateInterviewInput(input, async () => {
       calls++;
       return JSON.stringify({
-        resume: {valid:true,reason:""}, jobDescription: {valid:true,reason:""},
+        matchScore: 70, preparationPlan: [], resume: {valid:true,reason:""}, jobDescription: {valid:true,reason:""},
         skillEvidence: {requirements:[{skill:"invented",jobQuote:"not in posting",priority:"required",target:"applied",example:"",evidence:[]}]},
       });
     }),
@@ -178,7 +178,7 @@ test("a corrected plan is saved once with the original questions", async () => {
     ({day:i+1, focus:"Review", tasks:["Practice a job-specific task"]}));
   const draft = {matchScore:75, projects:[], technicalQuestions:questions("Technical"),
     behavioralQuestions:questions("Behavioral"), preparationPlan:days};
-  const analysis = {skillAnalysis:"complete", skillGaps:[
+  const analysis = {matchScore:75, preparationPlan:days, skillAnalysis:"complete", skillGaps:[
     {skill:"Docker", priority:"required", reason:"Missing Docker.", severity:"high"},
   ]};
   const saved = [];
