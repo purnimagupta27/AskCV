@@ -53,15 +53,12 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  width: 86px;
-  min-height: 36px;
-  border: 1px solid #c8e5d8;
-  border-radius: 20px;
-  background: #e3f7ee;
-  color: #185438;
-  font-size: 13px;
-  font-weight: 600;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #111;
 }
 .story article {
   height: clamp(380px, 52svh, 470px);
@@ -70,7 +67,6 @@
   scrollbar-color: #a6b6ac transparent;
   padding-right: 8px;
 }
-.story > small { font-size: 11px; letter-spacing: .09em; }
 .story :focus-visible { outline: 2px solid #237c59; outline-offset: 3px; }
 .story summary:focus-visible { outline-offset: -2px; }
 .story details { margin-top: 18px; }
@@ -223,7 +219,7 @@
     animation: enter .26s ease-out;
   }
   /* One clock drives the progress fill and the page change. */
-  .timer { animation: advance 10s linear both paused; }
+  .timer { animation: advance var(--report-slide-duration) linear both paused; }
   .story[data-playing=true] .timer { animation-play-state: running; }
   .story[data-playing=true] article > div > * {
     transition: opacity 250ms var(--ease-out), transform 250ms var(--ease-out);
@@ -235,7 +231,7 @@
   .story[data-playing=true] article > div > :nth-child(2) { transition-delay: 50ms; }
   .story[data-playing=true] article > div > :nth-child(3) { transition-delay: 100ms; }
   .story[data-playing=true] article > div > :nth-child(n+4) { transition-delay: 150ms; }
-  .toggle { transition: background-color 150ms ease, transform 125ms var(--ease-out); }
+  .toggle { transition: color 150ms ease, transform 125ms var(--ease-out); }
   .toggle:active:not(:focus-visible) { transform: scale(.97); }
   .controls button, .chapters button { transition: background-color .18s, color .18s, border-color .18s; }
   .controls svg, .cards svg, .faq summary::after { transition: transform .22s; }
@@ -251,7 +247,7 @@
     .faq details[open]::details-content { block-size: auto; opacity: 1; }
   }
   @media (hover: hover) and (pointer: fine) {
-    .toggle:hover { background: #cfefdf; }
+    .toggle:hover { color: #237c59; }
     .cards a:hover { transform: translateY(-4px); }
     .primary:hover svg, .controls button:hover svg, .cards a:hover svg { transform: translateX(3px); }
   }
@@ -392,7 +388,7 @@
 }
 .chapters button[aria-pressed=true] { color: white; background: #111; border-color: #111; }
 .chapters button:hover { border-color: #111; }
-.story article h3 { margin-top: 12px; }
+.story article h3 { margin-top: 0; }
 .story article p { margin-top: 12px; }
 .story .lesson, .gap { border-top: 1px solid #d9d9d3; margin-top: 20px; padding-top: 14px; }
 .lesson summary { display: flex; gap: 12px; align-items: baseline; line-height: 1.45; }
@@ -425,6 +421,5 @@
   font-weight: 600;
 }
 @media (max-width: 510px) {
-  .playback { gap: 8px; flex-wrap: wrap; justify-content: space-between; }
-  .progress { flex-basis: 100%; order: -1; }
+  .playback { gap: 8px; }
 }

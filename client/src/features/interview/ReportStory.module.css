@@ -4,11 +4,12 @@
   --surface: #171717;
   --ink: #faf9f7;
   --muted: #aeaeae;
-  --accent: #96b9fa;
+  --accent: #65cba5;
   --line: #303030;
   --ring: #ffffff0c;
   --ease-out: cubic-bezier(.23, 1, .32, 1);
   color-scheme: dark;
+  font-family: "DM Sans", Arial, sans-serif;
   background: var(--bg);
   color: var(--ink);
   position: fixed;
@@ -25,12 +26,12 @@
 .viewer[data-light=true] {
   color-scheme: light;
   --bg: #fff;
-  --surface: #f5f4f0;
-  --ink: #191919;
-  --muted: #585858;
-  --accent: #335fae;
-  --line: #dcdad4;
-  --ring: #0000000d;
+  --surface: #f7f7f4;
+  --ink: #111;
+  --muted: #555;
+  --accent: #237c59;
+  --line: #deded8;
+  --ring: #237c591a;
 }
 .viewer::backdrop { background: var(--bg, #050505); }
 .viewer button {
@@ -63,21 +64,21 @@
 }
 .progress [aria-current] { color: var(--ink); }
 .track { display: flex; width: 100%; height: 3px; background: var(--line); overflow: hidden; border-radius: 3px; }
-.track span { background: var(--ink); }
-.viewer .timer { background: var(--accent); }
+.track span { background: var(--accent); }
 .tools, .meta, .actions { display: flex; align-items: center; justify-content: space-between; }
 .tools { padding: 4px 1vw; }
 .tools > span { font-size: 24px; letter-spacing: -.07em; font-weight: 700; margin-right: auto; }
 .accent { color: var(--accent); }
 .tools button { color: var(--muted); border-radius: 10px; }
 .stage { margin: auto; padding: 18px 0 36px; width: min(100%, 1080px, 83vw); }
-.meta, .counter { font: 13px/1.5 ui-monospace, Consolas, monospace; color: var(--muted); }
+.meta, .counter { font-size: 14px; font-weight: 600; line-height: 1.5; color: var(--muted); }
 .meta { margin-bottom: 14px; }
 .card {
   display: grid;
   grid-template-columns: 40% 60%;
   align-items: center;
   border: 1px solid var(--line);
+  border-radius: 20px;
   background: var(--surface);
   height: clamp(370px, 53dvh, 530px);
   overflow: hidden;
@@ -102,7 +103,7 @@
 }
 .dial::after { inset: 17%; }
 .dial span {
-  font: 400 min(15vw, 200px)/1 "Instrument Serif", "Times New Roman", serif;
+  font: 700 min(13vw, 170px)/1 "AskCV Cursor Gothic", "DM Sans", Arial, sans-serif;
   letter-spacing: -.07em;
   display: flex;
   align-items: baseline;
@@ -121,9 +122,9 @@
 .copy { margin-block: auto; width: 100%; }
 .copy .counter { color: var(--accent); margin: 0 0 16px; }
 .copy h2, .actions h3 {
-  font: italic 400 clamp(34px, 3.65vw, 55px)/1.08 "Instrument Serif", "Times New Roman", serif;
+  font: 700 clamp(32px, 3vw, 46px)/1.12 "AskCV Cursor Gothic", "DM Sans", Arial, sans-serif;
   text-wrap: balance;
-  letter-spacing: -.025em;
+  letter-spacing: -.04em;
   margin: 0;
 }
 .copy p, .copy ul { font-size: 16px; line-height: 1.6; margin: 18px 0 0; }
@@ -143,15 +144,16 @@
 .viewer .reveal { margin-top: 26px; }
 .reveal span { font-size: 20px; font-weight: 400; }
 .actions { margin-top: 22px; gap: 10px; }
-.actions h3 { font-size: clamp(24px, 2.55vw, 38px); text-align: center; }
+.actions h3 { font: 700 clamp(19px, 2vw, 30px)/1.12 "DM Sans", Arial, sans-serif; text-align: center; }
 .actions button { border: 1px solid var(--line); border-radius: 50%; }
 @media (hover: hover) and (pointer: fine) {
-  .tools button:hover, .actions button:enabled:not(.finish):hover { background: var(--line); color: var(--ink); }
+  .tools button:hover { color: var(--accent); }
+  .actions button:enabled:not(.finish):hover { background: var(--line); color: var(--ink); }
   .progress button:hover { color: var(--ink); }
   .viewer .reveal:hover, .viewer .finish:hover { background: var(--accent); }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .timer { animation: fill 10s linear both paused; }
+  .timer { animation: fill var(--report-slide-duration) linear both paused; }
   .viewer[data-playing=true] .timer { animation-play-state: running; }
   .viewer[data-playing=true] .copy {
     transition: opacity 250ms var(--ease-out), transform 250ms var(--ease-out);

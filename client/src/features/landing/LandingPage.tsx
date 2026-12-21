@@ -284,10 +284,10 @@ export default function LandingPage() {
               {enabled && (
                 <button type="button" className={styles.toggle} onClick={() => setPaused(!paused)}
                   aria-label={paused ? "Play sample report" : "Pause sample report"}>
-                  <svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="currentColor">
-                    <path d={paused ? "M4 2v12l10-6z" : "M3 2h3.5v12H3zM9.5 2H13v12H9.5z"} />
+                  <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none"
+                    stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <path d={paused ? "M6 4 20 12 6 20Z" : "M8 5v14M16 5v14"} />
                   </svg>
-                  {paused ? "Play" : "Pause"}
                 </button>
               )}
             </div>
@@ -296,7 +296,6 @@ export default function LandingPage() {
                 <button key={label} aria-pressed={chapter === i} onClick={() => selectChapter(i)}>{label}</button>
               ))}
             </div>
-            <small aria-live={playing ? "off" : "polite"} aria-atomic="true">Page {chapter + 1} of {features.length} &middot; {current.label}</small>
             <article key={chapter} aria-labelledby="sample-heading" tabIndex={0}
               onFocus={() => setPaused(true)} onPointerDown={() => setPaused(true)}
               onScroll={() => setPaused(true)}>

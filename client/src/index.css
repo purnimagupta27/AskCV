@@ -1,6 +1,7 @@
 @import url("https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;450;500;550;600;650;700&family=Instrument+Serif:ital@0;1&display=swap");
 
 :root {
+  --report-slide-duration: 6s;
   font-family: "DM Sans", sans-serif;
   color: #242525;
   background: #faf9f6;

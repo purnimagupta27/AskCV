@@ -18,7 +18,7 @@ export function ReportStory({ report, sample, start = 0, onClose }: Props) {
   const [chapter, setChapter] = useState(start);
   const [index, setIndex] = useState(0);
   const [answer, setAnswer] = useState(false);
-  const [light, setLight] = useState(false);
+  const [light, setLight] = useState(true);
   const [paused, setPaused] = useState(false);
   const [hidden, setHidden] = useState(document.hidden);
   const [reduced, setReduced] = useState(() => matchMedia("(prefers-reduced-motion: reduce)").matches);
