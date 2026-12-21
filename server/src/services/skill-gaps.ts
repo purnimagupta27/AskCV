@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { InvalidOutput } from "./completion.js";
 
 const level = z.enum(["related", "listed", "applied", "advanced"]);
 const evidence = z.object({
@@ -27,18 +28,29 @@ const importance = { required: 3, role: 2, preferred: 1 };
 
 // A substring inside a different skill (SQL in NoSQL, Java in JavaScript)
 // must not pass as a standalone quotation.
-function containsQuote(source: string, text: string) {
+function quotePattern(text: string) {
   const escaped = text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  return new RegExp("(?<![\\p{L}\\p{N}+#])" + escaped + "(?![\\p{L}\\p{N}+#])", "iu")
-    .test(compact(source));
+  return new RegExp("(?<![\\p{L}\\p{N}+#])" + escaped + "(?![\\p{L}\\p{N}+#])", "iu");
 }
 
-function checkedText(value: string, limit: number, source?: string) {
+function containsQuote(source: string, text: string) {
+  return quotePattern(text).test(compact(source));
+}
+
+// Preserve offsets so saved quotes come from the original documents.
+const typography = (s: string) => s.replace(/\p{Pd}/gu, "-").replace(/[‘’]/g, "'").replace(/[“”]/g, '"');
+function sourceQuote(source: string, value: string, limit: number) {
   const text = compact(value);
-  if (!text || text.length > limit || (source !== undefined && !containsQuote(source, text))) {
-    throw Error("Invalid skill evidence");
+  if (!text || text.length > limit) return;
+  const original = compact(source);
+  const normalized = typography(original);
+  const quote = typography(text);
+  const trimmed = quote.replace(/^[•"]\s*/, "").replace(/[".,;:!?]+$/, "").trim();
+  for (const candidate of new Set([quote, trimmed])) {
+    if (!candidate) continue;
+    const match = quotePattern(candidate).exec(normalized);
+    if (match) return original.slice(match.index, match.index + match[0].length);
   }
-  return text;
 }
 
 // Preserve meaningful punctuation (C, C++, C#) and merge common spelling variants.
@@ -128,17 +140,43 @@ function assess(req: Requirement) {
   };
 }
 
-function validateQuotes(req: Requirement, input: Input) {
-  req.jobQuote = checkedText(req.jobQuote, 500, input.jobDescription);
-  req.skill = shortSkill(checkedText(req.skill, 100, req.jobQuote));
-  for (const item of req.evidence) item.quote = checkedText(item.quote, 500, input.resume);
+function skillQuote(source: string, label: string) {
+  const key = skillKey(label);
+  const exact = sourceQuote(source, label, 100);
+  if (exact && mentions(source, exact)) return exact;
+  const alias = technologies.find(term => skillKey(term) === key && mentions(source, term));
+  return alias && sourceQuote(source, alias, 100);
+}
+
+function validateQuotes(req: Requirement, input: Input, present: (skill: string) => boolean) {
+  // Only substitute an alias for a whole skill name. A rewritten job duty
+  // must still be rejected even if it contains a recognizable technology.
+  const jobQuote = skillKey(req.jobQuote) === skillKey(req.skill)
+    ? skillQuote(input.jobDescription, req.jobQuote)
+    : sourceQuote(input.jobDescription, req.jobQuote, 500);
+  if (!jobQuote) throw new InvalidOutput("job_quote_mismatch");
+  req.jobQuote = jobQuote;
+  const skill = skillQuote(jobQuote, req.skill);
+  if (!skill) throw new InvalidOutput("skill_name_mismatch");
+  req.skill = shortSkill(skill);
+  // When the resume already proves the match, discard redundant model quotes.
+  if (present(req.skill)) {
+    req.evidence = [];
+    return;
+  }
+  for (const item of req.evidence) {
+    const quote = sourceQuote(input.resume, item.quote, 500);
+    if (!quote) throw new InvalidOutput("resume_quote_mismatch");
+    item.quote = quote;
+  }
 }
 
 export function scoreSkills(raw: unknown, input: Input) {
   const merged = new Map<string, Requirement>();
+  const present = resumeMatcher(input.resume);
   for (const req of z.object({ requirements: z.array(parsedRequirement) }).parse(raw).requirements) {
     if (nonTechnical(req.skill)) continue;
-    validateQuotes(req, input);
+    validateQuotes(req, input, present);
     const key = skillKey(req.skill);
     const previous = merged.get(key);
     if (previous) {
@@ -150,7 +188,6 @@ export function scoreSkills(raw: unknown, input: Input) {
     } else merged.set(key, req);
   }
   // Decide presence once, across the entire resume.
-  const present = resumeMatcher(input.resume);
   const missing = Array.from(merged.values()).filter(req => {
     if (present(req.skill)) return false;
     // A quote about a different named technology cannot establish a match
@@ -313,33 +350,21 @@ function supplement(input: Input, verified: Requirement[], basics: Requirement[]
 }
 
 export function compareSkills(raw: unknown, input: Input) {
-  const rows = z.object({ requirements: z.array(z.unknown()) }).parse(raw).requirements;
+  const rows = z.object({ requirements: z.array(parsedRequirement) }).parse(raw).requirements;
   const verified: Requirement[] = [];
   const basics = basicRequirements(input);
-  let partial = false;
-  for (const row of rows) {
-    try {
-      const req = parsedRequirement.parse(row);
-      if (nonTechnical(req.skill)) continue;
-      const basic = basics.find(item => req.jobQuote.trim() && req.skill.trim() &&
-        containsQuote(item.jobQuote, compact(req.jobQuote)) &&
-        (containsQuote(item.skill, compact(req.skill)) || containsQuote(req.jobQuote, item.skill)));
-      if (basic) {
-        basic.priority = req.priority;
-        req.skill = basic.skill;
-        req.jobQuote = basic.jobQuote;
-        req.target = "listed";
-        req.evidence = basic.evidence;
-      }
-      validateQuotes(req, input);
+  for (const req of rows) {
+    if (nonTechnical(req.skill)) continue;
+    const basic = basics.find(item => sourceQuote(item.jobQuote, req.jobQuote, 500) &&
+      (sourceQuote(item.skill, req.skill, 100) || containsQuote(req.jobQuote, item.skill)));
+    if (basic) {
+      basic.priority = req.priority;
+      verified.push(basic);
+    } else {
       verified.push(req);
-    } catch {
-      // One unsupported quote must not invalidate unrelated requirements.
-      partial = true;
     }
   }
-  if (partial && !verified.length) throw Error("No verifiable skill evidence");
   const extra = supplement(input, verified, basics);
   const result = scoreSkills({ requirements: [...verified, ...basics, ...extra] }, input);
-  return { ...result, partial: partial || (!verified.length && result.count > 0) };
+  return { ...result, partial: !verified.length && result.count > 0 };
 }

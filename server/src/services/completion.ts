@@ -1,6 +1,23 @@
 import Groq from "groq-sdk";
 import { z } from "zod";
 
+// These codes may be logged or sent to the client. Never include model output.
+const corrections = {
+  invalid_json: "Return a complete JSON object without markdown.",
+  schema_mismatch: "Supply all required fields with the exact types and enum values.",
+  provider_schema_rejection: "Use the supplied JSON schema exactly.",
+  job_quote_mismatch: "Copy jobQuote verbatim from jobDescription, without adding punctuation or rewriting.",
+  skill_name_mismatch: "Copy the skill name exactly as written inside jobQuote. Do not rename it.",
+  resume_quote_mismatch: "Copy evidence quotes verbatim from the resume. Use [] if unsupported.",
+  empty_skill_extraction: "Include all explicit hard skills, even those already present in the resume.",
+};
+type OutputDetail = keyof typeof corrections;
+export class InvalidOutput extends Error {
+  constructor(readonly detail: OutputDetail) {
+    super(detail);
+  }
+}
+
 export class GenerationError extends Error {
   constructor(
     readonly stage: string,
@@ -8,6 +25,7 @@ export class GenerationError extends Error {
     readonly status?: number,
     readonly retryAfter?: number,
     readonly tokensPerMinute = false,
+    readonly detail?: OutputDetail,
   ) {
     super(`Invalid ${stage} response (${reason})`);
   }
@@ -35,7 +53,11 @@ export function generationError(stage: string, error: unknown) {
   if (error instanceof Groq.APIConnectionTimeoutError || status === 504) return new GenerationError(stage, "timeout", status);
   if (error instanceof Groq.APIConnectionError) return new GenerationError(stage, "connection");
   if (status && code !== "json_validate_failed") return new GenerationError(stage, "provider", status);
-  return new GenerationError(stage, "invalid_output", status);
+  const detail = error instanceof InvalidOutput ? error.detail
+    : error instanceof SyntaxError ? "invalid_json"
+    : error instanceof z.ZodError ? "schema_mismatch"
+    : code === "json_validate_failed" ? "provider_schema_rejection" : undefined;
+  return new GenerationError(stage, "invalid_output", status, undefined, false, detail);
 }
 
 export type Complete = (
@@ -141,6 +163,7 @@ export async function batch<T>(
       correction = name === "input_validation"
         ? " Retry both field assessments and skill extraction. Use exact job and resume quotes; include each explicit hard skill, even when missing."
         : " Retry the report. Return exactly 10 distinct questions of each type and 7 ordered days with nonempty tasks. Cover every supplied gap by its exact skill name, scheduling required skills before preferred skills.";
+      if (failure.detail) correction += " " + corrections[failure.detail];
     }
   }
   throw Error("Invalid " + name + " response");

@@ -9,7 +9,7 @@ import { complete, generationError, withRateLimitRecovery } from "../services/co
 function reportFailure(res: Response<unknown, AuthLocals>, error: unknown, stage: string) {
     const failure = generationError(stage, error);
     const { reason, status, retryAfter } = failure;
-    console.error("Interview request failed", { stage: failure.stage, reason, status, retryAfter });
+    console.error("Interview request failed", { stage: failure.stage, reason, detail: failure.detail, status, retryAfter });
     const step = failure.stage === "input_validation" ? "input validation and skill analysis" : "report generation";
     const messages = {
         rate_limit: `The AI service reached its ${failure.tokensPerMinute ? "per-minute token limit" : "limit"} during ${step}. ${retryAfter ? "Try again in " + retryAfter + " seconds." : "Please try again later."}`,
@@ -17,12 +17,14 @@ function reportFailure(res: Response<unknown, AuthLocals>, error: unknown, stage
         timeout: `The AI service timed out during ${step}. Please try again.`,
         connection: "Couldn't reach the AI service. Please try again.",
         provider: `The AI service rejected the request during ${step}. Please try again later.`,
-        invalid_output: `The AI service returned an incomplete or invalid response during ${step}. Please try again.`,
+        invalid_output: failure.detail?.endsWith("_mismatch") && failure.detail !== "schema_mismatch"
+            ? "We couldn't verify the AI's skill comparison against your documents. Please retry with the same inputs."
+            : `The AI service returned an incomplete or invalid response during ${step}. Please try again.`,
     };
     if (retryAfter) res.setHeader("Retry-After", String(retryAfter));
     const httpStatus = reason === "rate_limit" ? 429 : reason === "timeout" ? 504 :
         reason === "too_large" ? 413 : reason === "connection" || (status && status >= 500) ? 503 : 502;
-    res.status(httpStatus).json({ message: messages[reason], stage: failure.stage, code: reason });
+    res.status(httpStatus).json({ message: messages[reason], stage: failure.stage, code: reason, detail: failure.detail });
 }
 
 type Report = Awaited<ReturnType<typeof generateInterviewReport>>;

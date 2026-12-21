@@ -135,6 +135,9 @@ test("incomplete skill analysis blocks report generation and database writes", a
   assert.equal(calls,2);
   assert.equal(res.statusCode,502);
   assert.equal(res.body.stage,"input_validation");
+  assert.equal(res.body.code,"invalid_output");
+  assert.equal(res.body.detail,"job_quote_mismatch");
+  assert.doesNotMatch(JSON.stringify(res.body), /not in posting|Jane Doe|invented/);
 });
 
 test("incomplete report after successful validation never reaches MongoDB", async () => {

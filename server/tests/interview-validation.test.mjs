@@ -28,11 +28,52 @@ test("validates both documents and extracts verified gaps in one request", async
     assert.deepEqual(Object.keys(schema.shape), ["resume", "jobDescription", "skillEvidence"]);
     assert.match(prompt, /career switches with relevant evidence/);
     assert.match(prompt, /any profession/i);
+    assert.doesNotMatch(prompt, /report only missing skills/i);
     return JSON.stringify(validFields);
   });
   assert.deepEqual(requests, ["input_validation"]);
   assert.equal(result.valid, true);
   assert.deepEqual(result.analysis.skillGaps.map(g => g.skill), ["TypeScript"]);
+});
+
+test("formatting differences and known aliases recover the original posting text without a retry", async () => {
+  const candidate = {resumeText:"Skills: NodeJS", jobDescription:"Hands–on React and Node.js experience"};
+  const requirements = [
+    requirement("React.js", "Hands-on React and Node.js experience."),
+    requirement("NodeJS", "NodeJS"),
+  ];
+  let calls = 0;
+  const result = await validateInterviewInput(candidate, async () => {
+    calls++;
+    return JSON.stringify({...validFields, skillEvidence:{requirements}});
+  });
+  assert.equal(calls,1);
+  assert.deepEqual(result.analysis.skillGaps.map(g => [g.skill,g.jobQuote]), [["React",candidate.jobDescription]]);
+});
+
+test("a paraphrased resume quote cannot block a skill independently matched in the resume", async () => {
+  const requirements = [
+    requirement("JavaScript", "JavaScript", {evidence:[{level:"applied",quote:"Used Node.js for APIs"}]}),
+    requirement("Docker", "Docker"),
+  ];
+  const result = await validateInterviewInput({...input,jobDescription:"JavaScript and Docker required."},
+    reply({...validFields,skillEvidence:{requirements}}));
+  assert.deepEqual(result.analysis.skillGaps.map(g=>g.skill),["Docker"]);
+});
+
+test("unverified claims still fail, with a specific safe reason after one retry", async () => {
+  for (const [row, detail] of [
+    [requirement("React", "unrelated company text"), "job_quote_mismatch"],
+    [requirement("Java", "JavaScript"), "skill_name_mismatch"],
+    [requirement("TypeScript", "TypeScript", {evidence:[{level:"applied",quote:"Invented private text"}]}), "resume_quote_mismatch"],
+  ]) {
+    let calls = 0;
+    await assert.rejects(validateInterviewInput({...input,jobDescription:input.jobDescription + " JavaScript."}, async () => {
+      calls++;
+      return JSON.stringify({...validFields,skillEvidence:{requirements:[row]}});
+    }), {stage:"input_validation",reason:"invalid_output",detail});
+    assert.equal(calls,2);
+  }
 });
 
 test("rejects a mismatched profession through the job description field, without skill verification", async () => {
@@ -97,6 +138,21 @@ test("empty extraction for an explicit technical posting is repaired", async () 
     JSON.stringify(++calls === 1 ? {...validFields, skillEvidence: {requirements: []}} : validFields));
   assert.equal(calls, 2);
   assert.equal(result.analysis.skillGaps[0].skill, "TypeScript");
+});
+
+test("unrecoverable failures distinguish missing skills, bad JSON and schema errors", async () => {
+  for (const [raw, detail] of [
+    ["{", "invalid_json"],
+    ['{"resume":false}', "schema_mismatch"],
+    [JSON.stringify({...validFields,skillEvidence:{requirements:[]}}), "empty_skill_extraction"],
+  ]) {
+    let calls = 0;
+    await assert.rejects(validateInterviewInput(input, async () => {
+      calls++;
+      return raw;
+    }), {reason:"invalid_output",detail});
+    assert.equal(calls,2);
+  }
 });
 
 test("no hard skills in a valid posting is distinct from failed extraction", async () => {

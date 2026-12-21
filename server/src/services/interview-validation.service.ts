@@ -1,4 +1,4 @@
-import { batch, complete, withRateLimitRecovery, type Complete } from "./completion.js";
+import { batch, complete, InvalidOutput, withRateLimitRecovery, type Complete } from "./completion.js";
 import { z } from "zod";
 import { interviewValidationPrompt } from "../prompts/interview-validation.prompt.js";
 import { skillEvidencePrompt } from "../prompts/skill-evidence.prompt.js";
@@ -41,7 +41,7 @@ export async function validateInterviewInput(
       if (Object.keys(errors).length) return { valid: false, errors };
       const skills = compareSkills(assessment.skillEvidence, data);
       // Retry invalid or incomplete evidence before generating the report.
-      if (skills.partial) throw Error("Incomplete skill analysis");
+      if (skills.partial) throw new InvalidOutput("empty_skill_extraction");
       return {
         valid: true,
         errors: {},
