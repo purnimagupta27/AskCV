@@ -11,8 +11,6 @@ export async function readResumeInput(req: Request) {
   const resumeFile = req.file;
   const jobDescription =
     typeof req.body?.jobDescription === "string" ? req.body.jobDescription.trim() : "";
-  const selfDescription =
-    typeof req.body?.selfDescription === "string" ? req.body.selfDescription.trim() : "";
 
   if (!resumeFile || !jobDescription) {
     const missing: Record<string, string> = {};
@@ -58,5 +56,5 @@ export async function readResumeInput(req: Request) {
     });
   }
 
-  return { pages, resumeText, selfDescription, jobDescription };
+  return { pages, resumeText, jobDescription };
 }

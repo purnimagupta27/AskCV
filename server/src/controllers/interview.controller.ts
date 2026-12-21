@@ -1,17 +1,16 @@
 import type { Request, Response } from "express";
 import { readResumeInput, InputError } from "../services/resume-input.js";
 import { generateInterviewReport } from "../services/ai.service.js";
-import { validateInterviewInput } from "../services/interview-validation.service.js";
+import { validateInterviewInput, type InputErrors } from "../services/interview-validation.service.js";
 import { InterviewReport } from "../models/interview.model.js";
 import type { AuthLocals } from "../types/auth.js";
-import { generationError } from "../services/completion.js";
+import { complete, generationError, withRateLimitRecovery } from "../services/completion.js";
 
 function reportFailure(res: Response<unknown, AuthLocals>, error: unknown, stage: string) {
     const failure = generationError(stage, error);
     const { reason, status, retryAfter } = failure;
     console.error("Interview request failed", { stage: failure.stage, reason, status, retryAfter });
-    const step = failure.stage === "skill_evidence" ? "skill analysis"
-        : failure.stage === "input_validation" ? "input validation" : "report overview";
+    const step = failure.stage === "input_validation" ? "input validation and skill analysis" : "report generation";
     const messages = {
         rate_limit: `The AI service reached its ${failure.tokensPerMinute ? "per-minute token limit" : "limit"} during ${step}. ${retryAfter ? "Try again in " + retryAfter + " seconds." : "Please try again later."}`,
         too_large: `The AI service couldn't fit the ${step} in one request. Try a shorter job description.`,
@@ -27,7 +26,6 @@ function reportFailure(res: Response<unknown, AuthLocals>, error: unknown, stage
 }
 
 type Report = Awaited<ReturnType<typeof generateInterviewReport>>;
-type InputErrors = { resume?: string; jobDescription?: string; selfDescription?: string };
 
 function rejectInput(res: Response<unknown, AuthLocals>, errors: InputErrors) {
     res.status(422).json({
@@ -37,8 +35,7 @@ function rejectInput(res: Response<unknown, AuthLocals>, errors: InputErrors) {
 }
 
 export function createGenerateInterviewController(services: {
-    validate: (input: { resumeText: string; jobDescription: string; selfDescription: string }) =>
-        Promise<{ valid: boolean; errors: { resume?: string; jobDescription?: string; selfDescription?: string } }>;
+    validate: typeof validateInterviewInput;
     generate: typeof generateInterviewReport;
     save: (document: Record<string, unknown>) => Promise<{ id: string }>;
 }) {
@@ -50,10 +47,11 @@ export function createGenerateInterviewController(services: {
         if (!(error instanceof InputError)) throw error;
         return rejectInput(res, error.errors);
     }
-    const { resumeText, selfDescription, jobDescription } = input;
+    const { resumeText, jobDescription } = input;
+    const run = withRateLimitRecovery(complete);
     let validation: Awaited<ReturnType<typeof services.validate>>;
     try {
-        validation = await services.validate({ resumeText, selfDescription, jobDescription });
+        validation = await services.validate({ resumeText, jobDescription }, run);
     } catch (error) {
         return reportFailure(res, error, "input_validation");
     }
@@ -65,7 +63,7 @@ export function createGenerateInterviewController(services: {
 
     let report: Report;
     try {
-        report = await services.generate({ resume: resumeText, selfDescription, jobDescription });
+        report = await services.generate({ resume: resumeText, jobDescription }, validation.analysis, run);
     } catch (error) {
         return reportFailure(res, error, "interview_report");
     }
@@ -75,7 +73,6 @@ export function createGenerateInterviewController(services: {
         ...reportFields,
         preparationPlans: preparationPlan,
         resume: resumeText,
-        selfDescription,
         jobDescription,
         userId: res.locals.auth.user.id,
     });

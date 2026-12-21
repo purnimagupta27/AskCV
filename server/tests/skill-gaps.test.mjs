@@ -1,24 +1,18 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { analyzeSkills, compareSkills, scoreSkills } from "../src/services/skill-gaps.ts";
+import { compareSkills, scoreSkills } from "../src/services/skill-gaps.ts";
 import { InterviewReport } from "../src/models/interview.model.ts";
 
 const input = {
   jobDescription: "Required: React, SQL, testing. Build APIs. Docker preferred. React.js a plus.",
   resume: "Skills: React. Built a feed in React. Saved posts in MongoDB. Built a weather UI.",
-  selfDescription: "I tested APIs with Postman.",
 };
-const projects = [
-  { name: "Feed", excerpts: ["Built a feed in React.", "Saved posts in MongoDB."] },
-  { name: "Weather", excerpts: ["Built a weather UI."] },
-];
 const requirement = (skill, extra = {}) => ({
   skill, jobQuote: input.jobDescription, priority: "required", target: "applied",
-  evidence: [], relevantProjects: [], action: "Build a working example.", ...extra,
+  evidence: [], action: "Build a working example.", ...extra,
 });
-const evidence = (quote, level, source = "resume") => ({ quote, level, source });
-const scope = { name: "Feed", context: "Saved posts in MongoDB.", action: "Model posts in SQL." };
-const assess = (...requirements) => scoreSkills({ requirements }, input, projects);
+const evidence = (quote, level) => ({ quote, level });
+const assess = (...requirements) => scoreSkills({ requirements }, input);
 
 const language = "Familiarity with at least one language: Java, Python, JavaScript, or C#";
 const fresher = `🚀 We're Hiring: Software Developer (Freshers Welcome!)
@@ -52,24 +46,23 @@ test("one listed language satisfies the fresher posting even when AI splits it a
     const requirements = ["Java", "Python", "JavaScript", "C#"].map(skill => requirement(skill, {
       jobQuote: skill === "JavaScript" ? skill : "✅ " + language,
       evidence: skill === "JavaScript" ? [evidence(resume, "listed")] : [],
-      relevantProjects: [scope],
+
     }));
-    const result = compareSkills({ requirements }, { resume, jobDescription: fresher }, projects);
+    const result = compareSkills({ requirements }, { resume, jobDescription: fresher });
     assert.equal(result.partial, false);
     assert.equal(result.count, 1);
     assert.deepEqual(result.overview, []);
-    assert.deepEqual(result.projects.get("Feed"), []);
   }
 });
 
 test("missing alternatives produce one gap and the comparison works even without AI evidence", () => {
   for (const requirements of [[], [requirement("JavaScript", { jobQuote: language }), requirement("Python", { jobQuote: language })]]) {
     for (const resume of ["No Node.js experience", "No JavaScript experience", "Learning Python", "Languages: Ruby"]) {
-      const { overview } = compareSkills({ requirements }, { resume, jobDescription: fresher }, []);
+      const { overview } = compareSkills({ requirements }, { resume, jobDescription: fresher });
       assert.equal(overview.length, 1);
       assert.match(overview[0].reason, /one of.*Java, Python, JavaScript, or C#/i);
     }
-    assert.deepEqual(compareSkills({ requirements }, { resume: "Built a TypeScript app", jobDescription: fresher }, []).overview, []);
+    assert.deepEqual(compareSkills({ requirements }, { resume: "Built a TypeScript app", jobDescription: fresher }).overview, []);
   }
 });
 
@@ -79,7 +72,7 @@ test("a language implied by the resume covers both familiarity and hands-on requ
     requirement("JavaScript", { jobQuote: "Hands-on JavaScript development required." }),
     requirement("Docker", { jobQuote: "Familiarity with Docker." })];
   for (const term of ["Node.js", "NodeJS", "Node JS", "TypeScript", "JS", "Express.js", "Next.js"]) {
-    const { overview } = compareSkills({ requirements }, { resume: "Skills: " + term + ", Docker", jobDescription }, []);
+    const { overview } = compareSkills({ requirements }, { resume: "Skills: " + term + ", Docker", jobDescription });
     assert.deepEqual(overview, []);
   }
 });
@@ -89,30 +82,28 @@ test("listing a technical skill is enough even without a separate project exampl
   const requirements = ["programming fundamentals", "data structures"].map(skill => requirement(skill, {
     jobQuote: "Solid understanding of programming fundamentals & data structures", evidence: [evidence(resume, "listed")],
   }));
-  const { overview } = compareSkills({ requirements }, { resume, jobDescription: fresher }, []);
+  const { overview } = compareSkills({ requirements }, { resume, jobDescription: fresher });
   assert.deepEqual(overview, []);
 });
 
-test("soft skills and generic responsibilities never become resume or project gaps", () => {
+test("soft skills and generic responsibilities never become gaps", () => {
   const skills = ["communication", "teamwork", "problem-solving skills", "analytical thinking", "leadership",
     "Collaborate with cross-functional teams", "adaptability", "time management", "Eagerness to learn",
     "Strong written and verbal communication", "ability to solve complex problems", "Degree in Computer Science"];
-  const requirements = skills.map(skill => requirement(skill, { jobQuote: skill, relevantProjects: [scope] }));
-  const result = compareSkills({ requirements }, { resume: input.resume, jobDescription: skills.join("\n") }, projects);
+  const requirements = skills.map(skill => requirement(skill, { jobQuote: skill }));
+  const result = compareSkills({ requirements }, { resume: input.resume, jobDescription: skills.join("\n") });
   assert.equal(result.partial, false);
   assert.equal(result.count, 0);
   assert.deepEqual(result.overview, []);
-  assert.deepEqual(result.projects.get("Feed"), []);
 });
 
 test("the model and local fallback both return only the missing technical requirement", () => {
   const jobDescription = "Hands-on experience with JavaScript. Docker required. Communication and problem solving.";
   const requirements = ["JavaScript", "Docker", "Communication", "problem solving"].map(skill =>
-    requirement(skill, { jobQuote: skill, relevantProjects: [scope] }));
+    requirement(skill, { jobQuote: skill }));
   for (const rows of [requirements, []]) {
-    const result = compareSkills({ requirements: rows }, { resume: "Skills: Node.js", jobDescription }, projects);
+    const result = compareSkills({ requirements: rows }, { resume: "Skills: Node.js", jobDescription });
     assert.deepEqual(result.overview.map(g => g.skill), ["Docker"]);
-    assert.deepEqual(result.projects.get("Feed").map(g => g.skill), rows.length ? ["Docker"] : []);
   }
 });
 
@@ -131,7 +122,7 @@ test("technology implications are directional and exclude plans and negations", 
     ["Docker", "Skills: Kubernetes", false], ["PostgreSQL", "Skills: SQL", false],
   ]) {
     const jobDescription = "Hands-on experience with " + skill;
-    const result = compareSkills({ requirements: [requirement(skill, { jobQuote: jobDescription })] }, { resume, jobDescription }, []);
+    const result = compareSkills({ requirements: [requirement(skill, { jobQuote: jobDescription })] }, { resume, jobDescription });
     assert.equal(result.overview.length, present ? 0 : 1, skill + " vs " + resume);
   }
 });
@@ -142,7 +133,7 @@ test("a model mislabel cannot reverse an implication or claim SQL from MongoDB",
   const requirements = ["Node.js", "SQL"].map(skill => requirement(skill, {
     jobQuote: jobDescription, evidence: [evidence(resume, "applied")],
   }));
-  const result = compareSkills({ requirements }, { resume, jobDescription }, []);
+  const result = compareSkills({ requirements }, { resume, jobDescription });
   assert.deepEqual(result.overview.map(g => g.skill), ["Node.js", "SQL"]);
 });
 
@@ -157,16 +148,16 @@ test("a project can show data structures without listing the exact words", () =>
     jobQuote: "Solid understanding of programming fundamentals & data structures",
     evidence: [evidence(resume, "applied")],
   });
-  const result = compareSkills({ requirements: [req] }, { resume: resume + "\nSkills: TypeScript", jobDescription: fresher }, []);
+  const result = compareSkills({ requirements: [req] }, { resume: resume + "\nSkills: TypeScript", jobDescription: fresher });
   assert.deepEqual(result.overview, []);
 });
 
 test("a long WordPress duty becomes one clear sentence, even if extraction misses it", () => {
   const jobQuote = "Create and upload product pages on the WordPress website";
   const posting = { jobDescription: jobQuote, resume: "Built a catalog in React." };
-  const duty = { skill: jobQuote, jobQuote, priority: "role", target: "listed", evidence: [], relevantProjects: [] };
+  const duty = { skill: jobQuote, jobQuote, priority: "role", target: "listed", evidence: [] };
   for (const requirements of [[duty], []]) {
-    const { overview } = compareSkills({ requirements }, posting, []);
+    const { overview } = compareSkills({ requirements }, posting);
     assert.equal(overview.length, 1);
     assert.equal(overview[0].skill, "WordPress");
     assert.match(overview[0].reason, /The job asks for (familiarity with WordPress|WordPress experience), but your resume doesn't (show|mention) it\./);
@@ -202,14 +193,10 @@ test("an applied skill is present regardless of seniority", () => {
   })).overview, []);
 });
 
-test("aliases combine resume evidence but self-description alone cannot close a gap", () => {
-  const result = assess(requirement("React"), requirement("React.js", {
-    priority: "preferred", evidence: [evidence("Built a feed in React.", "applied")],
-  }), requirement("testing", { evidence: [evidence(input.selfDescription, "applied", "self")] }));
+test("aliases combine resume evidence without duplicate gaps", () => {
+  const result = assess(requirement("React"), requirement("React.js", { priority: "preferred", evidence: [evidence("Built a feed in React.", "applied")] }), requirement("testing"));
   assert.equal(result.count, 2);
-  assert.deepEqual(result.overview.map(gap => [gap.skill, gap.level, gap.source]), [
-    ["testing", "unverified", "none"],
-  ]);
+  assert.deepEqual(result.overview.map(gap => gap.skill), ["testing"]);
 });
 
 test("company requirements distinguish missing skills and preferred skills", () => {
@@ -220,69 +207,45 @@ test("company requirements distinguish missing skills and preferred skills", () 
       "- React", "- PostgreSQL", "- Docker", "Preferred qualifications:", "- AWS",
       "Benefits", "Free Python training.",
     ].join("\n"),
-    selfDescription: "I deployed PostgreSQL and AWS at my last job.",
   };
-  const result = compareSkills({ requirements: [] }, posting, []);
+  const result = compareSkills({ requirements: [] }, posting);
   assert.deepEqual(result.overview.map(g => [g.skill, g.priority, g.level]), [
     ["PostgreSQL", "required", "unverified"],
     ["AWS", "preferred", "unverified"],
   ]);
 });
 
-test("only resume evidence counts for both the full resume and project filters", () => {
-  const req = requirement("SQL", { relevantProjects: [scope], evidence: [
-    evidence("Saved posts in MongoDB.", "related"), evidence("Built reports in SQL", "applied", "self"),
-  ] });
-  const result = compareSkills({ requirements: [req] }, { ...input, selfDescription: "Built reports in SQL" }, projects);
+test("only evidence from the submitted resume counts", () => {
+  const req = requirement("SQL", { evidence: [evidence("Saved posts in MongoDB.", "related")] });
+  const result = compareSkills({ requirements: [req] }, input);
   assert.equal(result.overview.find(g => g.skill === "SQL").level, "related");
-  assert.equal(result.projects.get("Feed")[0].level, "related");
-});
-
-test("the skill repair request excludes the optional self-description", async () => {
-  let sent;
-  await analyzeSkills(input, projects, async (_, __, data) => {
-    sent = data;
-    return JSON.stringify({ requirements: [] });
-  });
-  assert.deepEqual(sent, { resume: input.resume, jobDescription: input.jobDescription, projects });
 });
 
 test("a listed skill stays out of gaps when AI overlooks it", () => {
   const result = compareSkills({ requirements: [requirement("Docker", { jobQuote: "Docker required" })] },
-    { resume: "Skills: Docker", jobDescription: "Docker required" }, []);
+    { resume: "Skills: Docker", jobDescription: "Docker required" });
   assert.deepEqual(result.overview, []);
 });
 
-test("only relevant projects show a gap and evidence from elsewhere can resolve it", async () => {
-  const result = assess(requirement("SQL", { relevantProjects: [scope] }),
-    requirement("React", {
-      evidence: [evidence("Built a feed in React.", "applied")],
-      relevantProjects: [{ name: "Weather", context: "Built a weather UI.", action: "Build a widget." }],
-    }));
-  assert.deepEqual(result.projects.get("Weather"), []);
-  assert.equal(result.projects.get("Feed")[0].context, scope.context);
-  const doc = new InterviewReport({
-    userId: "507f1f77bcf86cd799439011", jobDescription: input.jobDescription,
-    skillAnalysis: "complete", skillGaps: result.overview,
-    projects: [{ name: "Feed", skillGaps: result.projects.get("Feed") }],
-  });
+test("the complete gap list persists under the existing report model", async () => {
+  const result = assess(requirement("SQL"), requirement("React"));
+  const doc = new InterviewReport({ userId: "507f1f77bcf86cd799439011", jobDescription: input.jobDescription, skillAnalysis: "complete", skillGaps: result.overview, projects: [{ name: "Feed", skillGaps: [] }] });
   await doc.validate();
-  assert.deepEqual(doc.toObject().projects[0].skillGaps, result.projects.get("Feed"));
+  assert.deepEqual(doc.toObject().skillGaps, result.overview, []);
+  assert.deepEqual(doc.toObject().projects, [{name:"Feed",skillGaps:[]}]);
 });
 
 test("technology names must match whole terms including punctuation", () => {
   const jobDescription = "JavaScript, NoSQL and C++";
   const check = skill => scoreSkills({ requirements: [requirement(skill, { jobQuote: jobDescription })] },
-    { ...input, jobDescription }, []);
+    { ...input, jobDescription });
   for (const skill of ["Java", "SQL", "C"]) assert.throws(() => check(skill));
   assert.equal(check("C++").overview[0].skill, "C++");
 });
 
-test("reject invented requirements, wrong sources and quotes from another project", () => {
+test("reject invented requirements and unsupported resume quotes", () => {
   for (const fields of [
     { jobQuote: "SQL is mandatory" }, { skill: "Rust" },
     { evidence: [evidence("Built a SQL app.", "applied")] },
-    { evidence: [evidence(input.selfDescription, "applied")] },
-    { relevantProjects: [{ ...scope, name: "Weather" }] },
   ]) assert.throws(() => assess(requirement("SQL", fields)));
 });

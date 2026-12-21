@@ -1,6 +1,4 @@
 import { z } from "zod";
-import { batch, type Complete } from "./completion.js";
-import { skillEvidencePrompt } from "../prompts/skill-evidence.prompt.js";
 
 const level = z.enum(["related", "listed", "applied", "advanced"]);
 const evidence = z.object({
@@ -14,23 +12,14 @@ const requirement = z.object({
   priority: z.enum(["required", "role", "preferred"]),
   target: z.enum(["listed", "applied", "advanced"]),
   evidence: z.array(evidence),
-  relevantProjects: z.array(z.object({
-    name: z.string(),
-    context: z.string(),
-  })),
 });
-// Groq only needs to return resume quotes. Older responses can include an
-// explicit source, so discard self-description entries before scoring them.
 export const skillEvidenceSchema = z.object({ requirements: z.array(requirement) });
 const parsedRequirement = requirement.extend({
   example: z.string().default(""),
-  evidence: z.array(evidence.extend({ source: z.enum(["resume", "self"]).default("resume") }))
-    .transform(items => items.flatMap(({ source, quote, level }) => source === "resume" ? [{ quote, level }] : [])),
 });
 type Requirement = z.infer<typeof requirement>;
 type Evidence = z.infer<typeof evidence>;
 type Input = { resume: string; jobDescription: string };
-type Project = { name: string; excerpts: string[] };
 
 const compact = (s: string) => s.replace(/\s+/g, " ").trim();
 const strength = { related: 0, listed: 1, applied: 2, advanced: 3 };
@@ -90,8 +79,8 @@ function missingExample(req: Requirement, used: Set<string>) {
   }
 }
 
-function gapReason(req: Requirement, local: Evidence | undefined, index: number, example: string, project?: Project) {
-  const subject = project ? "This project description" : "Your resume";
+function gapReason(req: Requirement, local: Evidence | undefined, index: number, example: string) {
+  const subject = "Your resume";
   const skill = req.skill;
   const preferred = req.priority === "preferred";
   const tool = technologies.some(term => skillKey(term) === skillKey(skill));
@@ -124,19 +113,14 @@ function gapReason(req: Requirement, local: Evidence | undefined, index: number,
   return wanted + ", but " + source + (task ? " doesn't show that work." : " doesn't mention it.");
 }
 
-function assess(req: Requirement, project?: Project) {
-  const scope = project && req.relevantProjects.find(p => p.name === project.name);
-  if (project && !scope) return;
-  const overall = strongest(req.evidence);
-  const local = project ? strongest(req.evidence.filter(e =>
-    project.excerpts.some(s => containsQuote(s, e.quote))
-  )) : overall;
+function assess(req: Requirement) {
+  const local = strongest(req.evidence);
   const target = strength[req.target];
   const rank = importance[req.priority];
   const severity = rank === 3 ? "high" : rank === 2 ? "medium" : "low";
   return {
     skill: req.skill, severity, priority: req.priority, target: req.target,
-    jobQuote: req.jobQuote, context: scope?.context ?? "",
+    jobQuote: req.jobQuote, context: "",
     evidence: local?.quote ?? "", source: local ? "resume" : "none",
     level: local?.level ?? "unverified",
     req, local,
@@ -144,24 +128,17 @@ function assess(req: Requirement, project?: Project) {
   };
 }
 
-function validateQuotes(req: Requirement, input: Input, projects: Project[]) {
+function validateQuotes(req: Requirement, input: Input) {
   req.jobQuote = checkedText(req.jobQuote, 500, input.jobDescription);
   req.skill = shortSkill(checkedText(req.skill, 100, req.jobQuote));
   for (const item of req.evidence) item.quote = checkedText(item.quote, 500, input.resume);
-  for (const scope of req.relevantProjects) {
-    const project = projects.find(p => p.name === scope.name);
-    scope.context = checkedText(scope.context, 500);
-    if (!project?.excerpts.some(s => containsQuote(s, scope.context))) {
-      throw Error("Unknown project or unsupported context");
-    }
-  }
 }
 
-export function scoreSkills(raw: unknown, input: Input, projects: Project[]) {
+export function scoreSkills(raw: unknown, input: Input) {
   const merged = new Map<string, Requirement>();
   for (const req of z.object({ requirements: z.array(parsedRequirement) }).parse(raw).requirements) {
     if (nonTechnical(req.skill)) continue;
-    validateQuotes(req, input, projects);
+    validateQuotes(req, input);
     const key = skillKey(req.skill);
     const previous = merged.get(key);
     if (previous) {
@@ -169,12 +146,10 @@ export function scoreSkills(raw: unknown, input: Input, projects: Project[]) {
         (previous.priority === req.priority && strength[previous.target] >= strength[req.target])
         ? [previous, req] : [req, previous];
       primary.evidence.push(...other.evidence);
-      primary.relevantProjects.push(...other.relevantProjects);
       merged.set(key, primary);
     } else merged.set(key, req);
   }
-  // Decide presence once, across the entire resume. A project filter must
-  // never bring back a skill already demonstrated in a different project.
+  // Decide presence once, across the entire resume.
   const present = resumeMatcher(input.resume);
   const missing = Array.from(merged.values()).filter(req => {
     if (present(req.skill)) return false;
@@ -186,21 +161,19 @@ export function scoreSkills(raw: unknown, input: Input, projects: Project[]) {
     req.evidence = req.evidence.filter(e => e.level === "related" && positive(e.quote));
     return true;
   });
-  const gaps = (project?: Project) => {
+  const gaps = () => {
     const used = new Set<string>();
     return missing
-      .map(req => assess(req, project))
-      .filter(gap => gap !== undefined)
+      .map(assess)
       .sort((a, b) => b.rank - a.rank || importance[b.priority] - importance[a.priority] ||
         b.distance - a.distance || a.skill.localeCompare(b.skill))
       .map(({ rank, distance, req, local, ...gap }, index) => ({
-        ...gap, reason: gapReason(req, local, index, missingExample(req, used), project),
+        ...gap, reason: gapReason(req, local, index, missingExample(req, used)),
       }));
   };
   return {
     count: merged.size,
     overview: gaps(),
-    projects: new Map(projects.map(project => [project.name, gaps(project)])),
   };
 }
 
@@ -230,6 +203,8 @@ const excludedLabels = [
 ];
 function nonTechnical(skill: string) {
   const label = compact(skill.replace(/[\p{Pd}_/]+/gu, " "));
+  // Specific technical communication methods are hard skills.
+  if (/\b(?:communication protocols?|serial communication|network communication|interprocess communication)\b/i.test(label)) return false;
   return excludedLabels.some(pattern => pattern.test(label));
 }
 
@@ -284,7 +259,7 @@ function basicRequirements(input: Input) {
     // Keep broad concepts such as "databases" with the semantic comparison.
     if (!technologies.some(term => keys.has(skillKey(term)))) continue;
     results.push({
-      skill, jobQuote, target: "listed", example: "", relevantProjects: [],
+      skill, jobQuote, target: "listed", example: "",
       priority: /\b(preferred|optional|bonus)\b/i.test(jobQuote) ? "preferred" : "required",
       evidence: [],
     });
@@ -328,7 +303,7 @@ function supplement(input: Input, verified: Requirement[], basics: Requirement[]
       const start = jobQuote.toLowerCase().indexOf(term.toLowerCase());
       const skill = jobQuote.slice(start, start + term.length);
       extra.push({
-        skill, jobQuote, priority, relevantProjects: [], example: "",
+        skill, jobQuote, priority, example: "",
         target: /\b(familiarity|awareness|basic knowledge)\b/i.test(jobQuote) ? "listed" : "applied",
         evidence: [],
       });
@@ -337,7 +312,7 @@ function supplement(input: Input, verified: Requirement[], basics: Requirement[]
   return extra;
 }
 
-export function compareSkills(raw: unknown, input: Input, projects: Project[]) {
+export function compareSkills(raw: unknown, input: Input) {
   const rows = z.object({ requirements: z.array(z.unknown()) }).parse(raw).requirements;
   const verified: Requirement[] = [];
   const basics = basicRequirements(input);
@@ -356,17 +331,7 @@ export function compareSkills(raw: unknown, input: Input, projects: Project[]) {
         req.target = "listed";
         req.evidence = basic.evidence;
       }
-      // Project attribution is optional. Preserve the resume comparison even
-      // if a project was omitted from the overview or an excerpt was rewritten.
-      req.relevantProjects = req.relevantProjects.filter(scope => {
-        const project = projects.find(p => p.name === scope.name);
-        const context = compact(scope.context);
-        const valid = context.length > 0 && context.length <= 500 &&
-          project?.excerpts.some(text => containsQuote(text, context));
-        if (!valid) partial = true;
-        return valid;
-      });
-      validateQuotes(req, input, projects);
+      validateQuotes(req, input);
       verified.push(req);
     } catch {
       // One unsupported quote must not invalidate unrelated requirements.
@@ -375,12 +340,6 @@ export function compareSkills(raw: unknown, input: Input, projects: Project[]) {
   }
   if (partial && !verified.length) throw Error("No verifiable skill evidence");
   const extra = supplement(input, verified, basics);
-  const result = scoreSkills({ requirements: [...verified, ...basics, ...extra] }, input, projects);
+  const result = scoreSkills({ requirements: [...verified, ...basics, ...extra] }, input);
   return { ...result, partial: partial || (!verified.length && result.count > 0) };
-}
-
-export function analyzeSkills(input: Input, projects: Project[], run: Complete) {
-  const { resume, jobDescription } = input;
-  return batch(run, "skill_evidence", skillEvidencePrompt, { resume, jobDescription, projects }, skillEvidenceSchema,
-    raw => compareSkills(raw, input, projects));
 }

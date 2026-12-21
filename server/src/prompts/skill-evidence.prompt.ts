@@ -1,6 +1,6 @@
 export const skillEvidencePrompt = `
-Compare only explicit TECHNICAL skills in jobDescription against the entire resume. Ignore selfDescription.
-Include tools, languages, frameworks, platforms, databases and specific technical methods or concepts.
+Compare only explicit job-specific HARD SKILLS in jobDescription against the entire resume, for ANY profession.
+Include tools, languages, frameworks, platforms, databases, specific technical methods and professional skills such as legal drafting, contract review, financial reporting, accounting software or SEO.
 Exclude soft skills, communication, teamwork, problem solving, personality, degrees, years, general
 responsibilities and vague expectations like building applications or learning new tools. Return an
 empty requirements array if no technical skills are requested. Never infer requirements from a title.
@@ -31,8 +31,5 @@ For each distinct technical skill:
 - For a missing technical skill, example is a short, specific action starting with an -ing verb,
   e.g. "tracking down the cause of a failed request" for debugging. Give distinct examples for distinct
   gaps. No new tools, employers, personal data or made-up claims. Use "" for met requirements.
-- relevantProjects must include ONLY projects where this skill directly relates to actual work
-  described by an excerpt. Copy the supplied project name and a short exact excerpt as context.
-  A UI component can justify UI testing practice, not database tuning. Never assign all requirements
-  to all projects by default. Use [] when irrelevant.
+Compare the full resume once. Do not attribute gaps to individual projects.
 Keep practice tasks in the preparation plan. Keep quotes under 500 characters and skill names under 100. No personal data.`;

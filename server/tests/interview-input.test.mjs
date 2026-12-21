@@ -10,11 +10,10 @@ const auth = {
   },
 };
 
-async function submit(url, { file, jobDescription = "Frontend developer role", selfDescription = "" }) {
+async function submit(url, { file, jobDescription = "Frontend developer role" }) {
   const body = new FormData();
   if (file) body.append("resume", file);
   body.append("jobDescription", jobDescription);
-  body.append("selfDescription", selfDescription);
   const response = await fetch(url, { method: "POST", body });
   return { status: response.status, body: await response.json() };
 }

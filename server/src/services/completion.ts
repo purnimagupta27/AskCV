@@ -139,8 +139,8 @@ export async function batch<T>(
       if (attempt + 1 >= attempts) throw failure;
       if (failure.reason !== "invalid_output") throw failure;
       correction = name === "input_validation"
-        ? " Return valid JSON with a boolean valid and a string reason for each field."
-        : " Retry the batch. Verify exact counts, distinct wording, nonempty fields, quotes and valid IDs.";
+        ? " Retry both field assessments and skill extraction. Use exact job and resume quotes; include each explicit hard skill, even when missing."
+        : " Retry the report. Return exactly 10 distinct questions of each type and 7 ordered days with nonempty tasks. Cover every supplied gap by its exact skill name, scheduling required skills before preferred skills.";
     }
   }
   throw Error("Invalid " + name + " response");

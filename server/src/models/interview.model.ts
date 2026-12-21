@@ -39,7 +39,7 @@ const skillGapSchema = new mongoose.Schema({
     jobQuote: String,
     context: String,
     evidence: String,
-    source: { type: String, enum: ['resume', 'self', 'none'] },
+    source: { type: String, enum: ['resume', 'none'] },
     reason: String,
     action: String,
     skill: {
@@ -82,9 +82,6 @@ const interviewReportSchema = new mongoose.Schema({
         required: [true, 'Job description is required']
     },
     resume: {
-        type: String,
-    },
-    selfDescription: {
         type: String,
     },
     matchScore: {
