@@ -5,14 +5,15 @@ import { SignOutButton } from "../auth/components/SignOutButton";
 import { useAppSelector } from "../../utils/auth-store";
 import styles from "./LandingPage.module.css";
 
+import { ReportStory } from "../interview/ReportStory";
 import { sampleJob, sampleReport, sampleResume } from "./sampleReport";
 
 const { matchScore, technicalQuestions, behavioralQuestions, skillGaps, preparationPlan } = sampleReport;
 const features = [
-  { label: "Skill gaps", title: "Skill gap analysis", detail: "Find the skills the job calls for that your resume doesn't mention.", color: styles.mint },
-  { label: "Prep plan", title: "Daily prep plan", detail: "Turn those gaps into seven days of practice with a way to check your work.", color: styles.black },
   { label: "Technical", title: "Technical questions", detail: "Explain how you built a feature, what broke and how you checked your fix.", color: styles.lavender, questions: technicalQuestions },
   { label: "Behavioral", title: "Behavioral questions", detail: "Use real decisions from your experience to talk about feedback and teamwork.", color: styles.lime, questions: behavioralQuestions },
+  { label: "Skill gaps", title: "Skill gap analysis", detail: "Find the skills the job calls for that your resume doesn't mention.", color: styles.mint },
+  { label: "Prep plan", title: "Daily prep plan", detail: "Turn those gaps into seven days of practice with a way to check your work.", color: styles.black },
 ];
 
 const steps = [
@@ -167,10 +168,16 @@ export default function LandingPage() {
       {busy ? "Opening Google." : "Start Preparing"} <Arrow />
     </button>
   );
+  const [fullScreen, setFullScreen] = useState<number | null>(null);
   const [chapter, setChapter] = useState(0);
   const current = features[chapter];
   const last = chapter === features.length - 1;
   const { story, paused, setPaused, enabled, playing } = useSamplePlayback();
+
+  function openReport(section: number) {
+    setPaused(true);
+    setFullScreen(section);
+  }
 
   function selectChapter(next: number) {
     setPaused(true);
@@ -215,13 +222,16 @@ export default function LandingPage() {
         </p>
       )}
 
+      {fullScreen !== null && (
+        <ReportStory report={sampleReport} sample start={fullScreen} onClose={() => setFullScreen(null)} />
+      )}
       <main ref={main}>
         <section className={styles.hero}>
           <h1>Your resume. Your next role.<br />Your interview, reimagined.</h1>
           <p>Turn your resume and a job description into interview questions, sample answers and a daily practice plan.</p>
           <div className={styles.actions}>
             {start}
-            <a className={styles.outline} href="#features">Explore Features</a>
+            <button className={styles.outline} onClick={() => openReport(0)}>View sample report</button>
           </div>
         </section>
 
@@ -254,6 +264,12 @@ export default function LandingPage() {
           <div id="sample-pages" className={styles.story} ref={story} tabIndex={-1} aria-label="Sample report section" role="region"
             data-playing={playing}>
             <div className={styles.playback}>
+              <button className={styles.expand} onClick={() => openReport(chapter)} aria-label="View sample full screen">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+                  <path d="M3 9V3h6m6 0h6v6m0 6v6h-6M9 21H3v-6" />
+                </svg>
+                Full screen
+              </button>
               <div className={styles.progress} aria-hidden="true">
                 {features.map(({ label }, i) => (
                   <span key={label} data-complete={i < chapter || (!enabled && i === chapter)}>
@@ -301,7 +317,7 @@ export default function LandingPage() {
                     ))}
                   </>
                 )}
-                {chapter === 0 && (
+                {chapter === 2 && (
                   <>
                     <h3 id="sample-heading">{skillGaps.length} skills missing from the resume</h3>
                     {skillGaps.map(({ skill, reason }) => (
@@ -309,7 +325,7 @@ export default function LandingPage() {
                     ))}
                   </>
                 )}
-                {chapter === 1 && (
+                {chapter === 3 && (
                   <>
                     <h3 id="sample-heading">{preparationPlan.length}-day preparation plan</h3>
                     <p>Use the task planner to practice testing, accessibility and TypeScript.</p>
