@@ -24,8 +24,8 @@ const steps = [
 ];
 const practiceQuestions = [
   {
-    question: "When have you used a skill this role requires?",
-    tip: "Pick a skill from the job description. Explain who needed your help, what you did and how you knew it worked.",
+    question: "How did you use a skill listed on your resume?",
+    tip: "Pick a specific project or task from your resume. Explain who needed your help, what you did and how you knew it worked.",
   },
   {
     question: "Tell me about a bug that was hard to track down.",
@@ -38,7 +38,7 @@ const practiceQuestions = [
 ];
 
 const faqs = [
-  ["What does my report include?", "AskCV compares your whole resume with the job description. You get one match score, a list of missing skills, a seven-day plan and 10 technical and 10 behavioral questions with sample answers."],
+  ["What does my report include?", "Your resume is the sole source for 10 technical and 10 behavioral questions with sample answers. AskCV compares it with the job posting to calculate a match score, identify missing skills and build a seven-day plan."],
   ["What kind of resume can I upload?", "Use a PDF up to 5 MB. Try selecting a line of text in the file. If you can't, export it from your document editor as a text-based PDF."],
   ["How much of the job description should I include?", "Paste the full posting or just the responsibilities, required skills and preferred qualifications. The company name is optional."],
   ["Does AskCV support other professions?", "Yes. Your resume and job posting should relate to the same target profession. Relevant projects and coursework can support a career switch."],
@@ -234,7 +234,7 @@ export default function LandingPage() {
       <main ref={main}>
         <section className={styles.hero}>
           <h1>Your resume. Your next role.<br />Your interview, reimagined.</h1>
-          <p>Turn your resume and a job description into interview questions, sample answers and a daily practice plan.</p>
+          <p>Practice questions based on your resume. Use the job description to spot skill gaps and plan your week.</p>
           <div className={styles.actions}>
             {start}
             <button className={styles.outline} onClick={() => openReport(0)}>View sample report</button>
