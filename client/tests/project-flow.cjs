@@ -165,7 +165,8 @@ async function main() {
         };
         assert.deepEqual([...request.postData().matchAll(/name="([^"]+)"/g)].map(match=>match[1]).filter(name=>name!=="student.pdf").sort(), ["jobDescription","resume"]);
         calls++;
-        if (calls === 1) return reply({ message: "Temporarily unavailable" }, 503);
+        if (calls === 1) return reply({ errors: { resume: "Check the PDF contents." } }, 400);
+        if (calls === 2) return reply({ message: "Temporarily unavailable" }, 502);
         return reply({ id: "combined", matchScore: 71, ...practice, skillAnalysis: "complete",
           skillGaps: [gap, { skill: "WordPress", reason: "The job asks for WordPress experience, but your resume doesn't mention it." }], projects }, 201);
       }
@@ -175,14 +176,25 @@ async function main() {
     await checkSamplePlayback(page);
     await checkSampleReport(page);
     assert.equal(calls, 0);
+    const popup = page.getByRole("alertdialog");
+    const close = popup.getByRole("button", { name: "Close" });
+    await page.goto(base + "/?error=access_denied&error_description=cancelled");
+    await popup.getByText("Google sign-in didn't finish").waitFor();
+    await close.click();
+    await page.waitForURL(base + "/");
     signed = true;
     await page.goto(base + "/interview");
     await page.locator("textarea").waitFor();
     assert.equal(await page.getByRole("radio").count(), 0);
     const upload = page.getByRole("button", { name: "Upload resume" });
     await page.getByLabel("Generate interview report").click();
-    await page.getByText("Upload your resume as a PDF.").waitFor();
-    await page.getByText("Paste the job requirements and responsibilities.").waitFor();
+    await popup.getByText("Upload your resume as a PDF.").waitFor();
+    await popup.getByText("Paste the job requirements and responsibilities.").waitFor();
+    assert.equal(await popup.count(), 1);
+    assert.equal(await page.locator("form").getByText("Upload your resume as a PDF.").count(), 0);
+    await page.keyboard.press("Escape");
+    await popup.waitFor({ state: "detached" });
+    assert.ok(await page.locator("textarea").evaluate(el => el === document.activeElement));
     assert.equal(calls, 0);
     const choosing = page.waitForEvent("filechooser");
     await upload.click();
@@ -191,14 +203,16 @@ async function main() {
       mimeType: "application/pdf",
       buffer: Buffer.alloc(0),
     });
-    await page.getByText("Choose a non-empty PDF up to 5 MB.").waitFor();
+    await popup.getByText("Choose a non-empty PDF up to 5 MB.").waitFor();
+    await close.click();
+    assert.ok(await upload.evaluate(el => el === document.activeElement));
     await page.locator("textarea").evaluate(field => {
       const dataTransfer = new DataTransfer();
       dataTransfer.items.add(new File(["%PDF-1.4 synthetic"], "resume-" + "long".repeat(30) + ".pdf", { type: "application/pdf" }));
       field.dispatchEvent(new DragEvent("drop", { dataTransfer, bubbles: true }));
     });
     await page.getByRole("button", { name: /Replace resume/ }).waitFor();
-    assert.equal(await page.getByRole("alert").count(), 1);
+    assert.equal(await popup.count(), 0);
     const originalSize = page.viewportSize();
     for (const width of [320, 390, 1440]) {
       await page.setViewportSize({ width, height: 844 });
@@ -217,11 +231,16 @@ async function main() {
     const posting = "Frontend developer. Build React forms. Testing and WordPress required.";
     await page.getByPlaceholder("Paste the company's job description here").fill(posting);
     await page.getByLabel("Generate interview report").click();
-    await page.getByText("Temporarily unavailable").waitFor();
+    await popup.getByText("Check the PDF contents.").waitFor();
+    assert.equal(await popup.getByRole("button", { name: "Retry report" }).count(), 0);
+    await page.mouse.click(5, 5);
+    await popup.waitFor({ state: "detached" });
     await page.getByText("student.pdf").waitFor();
     assert.equal(await page.locator("textarea").inputValue(), posting);
     assert.equal(calls, 1);
-    await page.getByRole("button", { name: "Retry report" }).click();
+    await page.getByLabel("Generate interview report").click();
+    await popup.getByText("Temporarily unavailable").waitFor();
+    await popup.getByRole("button", { name: "Retry report" }).click();
     const viewer = page.getByRole("dialog", { name: "Your interview report" });
     await viewer.getByText("Technical question 1", { exact: true }).waitFor();
     await viewer.getByRole("button", { name: "Show answer" }).click();
@@ -255,10 +274,10 @@ async function main() {
     assert.equal(await tailor.getAttribute("aria-expanded"), "true");
     await tailor.click();
     assert.equal(await tailor.getAttribute("aria-expanded"), "false");
-    assert.equal(calls, 2);
+    assert.equal(calls, 3);
     assert.equal(await page.locator(".cv-results .cv-card > details:not(.cv-gap)").count(), 27);
     assert.deepEqual(extraRequests, []);
-    assert.equal(calls, 2);
+    assert.equal(await popup.count(), 0);
     assert.deepEqual(errors, []);
   } finally {
     await browser.close();
