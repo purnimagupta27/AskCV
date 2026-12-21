@@ -15,14 +15,14 @@ const chapters = ["Technical", "Behavioral", "Skill gaps", "Prep plan"];
 const features = [
   { title: "Technical questions", detail: "Explain how you built a feature, what broke and how you checked your fix.", color: styles.mint, chapter: 0 },
   { title: "Behavioral questions", detail: "Use real decisions from your projects to talk about feedback and teamwork.", color: styles.black, chapter: 1 },
-  { title: "Skill gap analysis", detail: "See which skills the job calls for and where your resume needs stronger examples.", color: styles.lavender, chapter: 2 },
+  { title: "Skill gap analysis", detail: "See which job-specific hard skills your resume doesn't cover.", color: styles.lavender, chapter: 2 },
   { title: "Daily prep plan", detail: "Practice one skill each day with a specific task and a way to check your work.", color: styles.lime, chapter: 3 },
 ];
 
 const steps = [
   ["Upload your resume", "Choose a text-based PDF up to 5 MB. Include each project and what you contributed."],
   ["Paste the job posting", "Copy the responsibilities, required skills and preferred qualifications from any company's listing."],
-  ["Practice for the role", "Get a resume match score and practice questions. Check skill gaps across your resume or by project."],
+  ["Practice for the role", "Get a resume match score, missing skills and practice questions. Follow a plan tailored to those gaps."],
 ];
 const practiceQuestions = [
   {
@@ -40,10 +40,10 @@ const practiceQuestions = [
 ];
 
 const faqs = [
-  ["How does AskCV cover my projects?", "AskCV finds projects in your resume and shows skill gaps for each one. You get one set of 10 technical and 10 behavioral questions with answers, plus a shared seven-day plan."],
+  ["How does AskCV cover my projects?", "AskCV uses your resume projects to personalize questions. You get one list of missing skills, 10 technical and 10 behavioral questions with answers, plus a seven-day preparation plan."],
   ["What kind of resume can I upload?", "Use a PDF up to 5 MB. Try selecting a line of text in the file. If you can't, export it from your document editor as a text-based PDF."],
   ["How much of the job description should I include?", "Paste the full posting or just the responsibilities, required skills and preferred qualifications. The company name is optional."],
-  ["Do I need to write a self-description?", "It's optional. It helps personalize interview practice. The skill comparison uses only your resume and the job posting."],
+  ["Does AskCV support other professions?", "Yes. Your resume and job posting should relate to the same target profession. Relevant projects and coursework can support a career switch."],
   ["What does the match score mean?", "It estimates how closely your resume matches the job description on a scale of 0 to 100. Use the skill gaps to decide what to practice. The score can't predict a hiring decision."],
 ];
 
@@ -138,7 +138,6 @@ export default function LandingPage() {
       {busy ? "Opening Google." : "Start Preparing"} <Arrow />
     </button>
   );
-  const [project, setProject] = useState(projects[0]);
   const [chapter, setChapter] = useState(0);
   const topic = chapter === 0 ? technical : chapter === 1 ? behavioral : null;
   const last = chapter === chapters.length - 1;
@@ -194,7 +193,7 @@ export default function LandingPage() {
 
         <section id="features" aria-labelledby="features-title">
           <h2 id="features-title">All your projects. One report.</h2>
-          <p className={styles.intro}>Practice 10 technical and 10 behavioral questions across both projects. Explore skill gaps by project and follow one seven-day plan.</p>
+          <p className={styles.intro}>Practice 10 technical and 10 behavioral questions across your resume. See missing job skills and follow one seven-day plan.</p>
           <div className={styles.cards}>
             {features.map((feature, index) => (
               <a data-reveal="" key={feature.title} className={feature.color} href="#sample" onClick={() => setChapter(feature.chapter)}>
@@ -247,14 +246,7 @@ export default function LandingPage() {
                 {chapter === 2 && (
                   <>
                     <h3>Skill gaps</h3>
-                    <div className={styles.options} role="group" aria-label="Sample skill gaps by project">
-                      {projects.map(item => (
-                        <button key={item.name} aria-pressed={item === project} onClick={() => setProject(item)}>
-                          {item.name}
-                        </button>
-                      ))}
-                    </div>
-                    {project.gaps.map(gap => <p key={gap} className={styles.gap}>{gap}</p>)}
+                    {projects.flatMap(item => item.gaps).map(gap => <p key={gap} className={styles.gap}>{gap}</p>)}
                   </>
                 )}
                 {chapter === 3 && (

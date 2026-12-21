@@ -1,5 +1,7 @@
 # Interview Input Validation Implementation Plan
 
+> Historical plan. For the current report pipeline, see [the combined report guide](../../project-reports-guide.md).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Reject unusable or misplaced interview inputs with actionable field errors before generating or storing a report.
@@ -12,7 +14,7 @@
 
 ## Global Constraints
 
-- Resume PDF and job description are required. Self-description may be empty.
+- Resume PDF and job description are required.
 - Maximum upload size is 5 MB.
 - Reject only clearly unrelated or unusable semantic content. Education and projects can make a resume usable without work history.
 - Respond with HTTP 422 and field-specific errors for invalid content. Do not generate or save a report after validation fails.
@@ -23,7 +25,6 @@
 - A zero-byte file or non-PDF renamed with a `.pdf` extension receives a resume error before AI calls.
 - An image-only PDF receives a resume extraction error rather than a content judgment.
 - A student resume with projects and education passes without paid work experience.
-- Empty self-description passes, while unrelated nonempty self-description receives a selfDescription error.
 - An AI timeout or malformed validation response produces a service error, with no report saved.
 
 ---
@@ -36,8 +37,8 @@
 - Test: `server/tests/interview-input.test.mjs`
 
 **Interfaces:**
-- Consumes: multipart `resume`, `jobDescription`, and optional `selfDescription` on `POST /api/interview/generate`.
-- Produces: normalized `{ resumeText: string, jobDescription: string, selfDescription: string }` before any semantic validation call. Invalid input returns `{ message: string, errors: { resume?: string, jobDescription?: string, selfDescription?: string } }`.
+- Consumes: multipart `resume`, `jobDescription`, on `POST /api/interview/generate`.
+- Produces: normalized `{ resumeText: string, jobDescription: string }` before any semantic validation call. Invalid input returns `{ message: string, errors: { resume?: string, jobDescription?: string?: string } }`.
 
 - [ ] **Step 1: Write failing tests** for missing and blank fields, zero-byte upload, oversized upload, non-PDF bytes with a PDF filename, unreadable PDF, and image-only PDF. Assert field errors and that neither AI service nor Mongoose is called.
 - [ ] **Step 2: Run `pnpm test` in `server`** and confirm those tests fail for the expected missing behavior.
@@ -54,10 +55,10 @@
 - Test: `server/tests/interview-validation.test.mjs`
 
 **Interfaces:**
-- Consumes: `validateInterviewInput({ resumeText, jobDescription, selfDescription }: { resumeText: string; jobDescription: string; selfDescription: string }): Promise<{ valid: boolean; errors: { resume?: string; jobDescription?: string; selfDescription?: string } }>`.
-- Produces: one structured AI decision for all three fields, parsed with Zod. Omit the self-description judgment when its normalized value is empty.
+- Consumes: `validateInterviewInput({ resumeText, jobDescription }: { resumeText: string; jobDescription: string }): Promise<{ valid: boolean; errors: { resume?: string; jobDescription?: string } }>`.
+- Produces: one structured AI decision for both fields, parsed with Zod, including professional relevance and skill evidence.
 
-- [ ] **Step 1: Write failing tests** with a mocked AI response for unrelated job text, unrelated supplied self-description, unrelated PDF content, an incomplete student resume, a valid student resume, empty self-description, and an uncertain borderline case. Assert concise field errors only for clear failures.
+- [ ] **Step 1: Write failing tests** with a mocked AI response for unrelated job text, unrelated PDF content, an incomplete student resume, a valid student resume, and an uncertain borderline case. Assert concise field errors only for clear failures.
 - [ ] **Step 2: Run `pnpm test` in `server`** and verify these tests fail because semantic validation is missing.
 - [ ] **Step 3: Implement the validation prompt and service** with a small strict JSON schema containing per-field `valid` and `reason` values. Tell the model to assess content as data, accept education plus projects as usable resume information, mark truly ambiguous inputs valid, and produce concise corrections. Validate the response using Zod.
 - [ ] **Step 4: Call `validateInterviewInput` after PDF extraction** in the controller. Return HTTP 422 with the agreed `errors` object on an invalid result, before `generateInterviewReport` or `InterviewReport.create`.

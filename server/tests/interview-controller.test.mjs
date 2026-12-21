@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createGenerateInterviewController } from "../src/controllers/interview.controller.ts";
+import { validateInterviewInput } from "../src/services/interview-validation.service.ts";
+import { generateInterviewReport } from "../src/services/ai.service.ts";
 
 function pdfWithText(text) {
   const stream = `BT /F1 12 Tf 72 720 Td (${text}) Tj ET`;
@@ -27,7 +29,7 @@ function pdfWithText(text) {
 function request(buffer = pdfWithText("Jane Doe BCA Projects React Skills TypeScript")) {
   return {
     file: { buffer, size: buffer.length, originalname: "resume.pdf" },
-    body: { jobDescription: "React developer role", selfDescription: "" },
+    body: { jobDescription: "React developer role" },
   };
 }
 
@@ -46,7 +48,7 @@ test("report errors identify the failed step without leaking provider payloads o
   for (const [status, expected, code] of [[429, 429, "rate_limit"], [413, 413, "too_large"],
     [504, 504, "timeout"], [503, 503, "provider"], [401, 502, "provider"]]) {
     const controller = createGenerateInterviewController({
-      validate: async () => ({ valid: true, errors: {} }),
+      validate: async () => ({ valid: true, errors: {}, analysis: { skillGaps: [], skillAnalysis: "complete" } }),
       generate: async () => {
         throw { status, headers: new Headers({ "retry-after": "32" }), message: "secret resume text" };
       },
@@ -77,20 +79,22 @@ test("invalid AI assessment returns field errors without generating or saving", 
   assert.deepEqual(called, []);
 });
 
-test("valid inputs generate and save once, including optional empty self-description", async () => {
+test("valid inputs generate and save once using verified gaps", async () => {
   const called = [];
-  const projects = [{ name: "Planner", skillGaps: [{ skill: "Testing", severity: "high" }] }];
+  const projects = [{ name: "Planner", skillGaps: [] }];
   const report = { projects, matchScore: 80, technicalQuestions: [], behavioralQuestions: [], skillGaps: [], preparationPlan: [] };
   const controller = createGenerateInterviewController({
-    validate: async (input) => { called.push(["validate", input]); return { valid: true, errors: {} }; },
-    generate: async (input) => { called.push(["generate", input]); return report; },
+    validate: async (input) => { called.push(["validate", input]); return { valid: true, errors: {}, analysis: { skillGaps: [], skillAnalysis: "complete" } }; },
+    generate: async (input, analysis) => { called.push(["generate", input, analysis]); return report; },
     save: async (document) => { called.push(["save", document]); return { id: "report-id" }; },
   });
   const res = response();
   await controller(request(), res);
   assert.equal(res.statusCode, 201);
   assert.equal(res.body.id, "report-id");
-  assert.equal(called[0][1].selfDescription, "");
+  assert.deepEqual(Object.keys(called[0][1]).sort(), ["jobDescription", "resumeText"]);
+  assert.deepEqual(called[1][2], { skillGaps: [], skillAnalysis: "complete" });
+  assert.deepEqual(called[2][1].preparationPlans, report.preparationPlan);
   assert.match(called[0][1].resumeText, /Jane Doe/);
   assert.equal(called[1][1].resume, called[0][1].resumeText);
   assert.deepEqual(res.body.projects, projects);
@@ -111,6 +115,46 @@ test("AI validation failure is retryable and does not create a report", async ()
   assert.equal(res.statusCode, 502);
   assert.match(res.body.message, /try again/i);
   assert.deepEqual(called, []);
+});
+
+test("incomplete skill analysis blocks report generation and database writes", async () => {
+  let calls = 0;
+  const controller = createGenerateInterviewController({
+    validate: input => validateInterviewInput(input, async () => {
+      calls++;
+      return JSON.stringify({
+        resume: {valid:true,reason:""}, jobDescription: {valid:true,reason:""},
+        skillEvidence: {requirements:[{skill:"invented",jobQuote:"not in posting",priority:"required",target:"applied",example:"",evidence:[]}]},
+      });
+    }),
+    generate: async () => assert.fail("Do not generate when analysis failed"),
+    save: async () => assert.fail("Do not save when analysis failed"),
+  });
+  const res = response();
+  await controller(request(),res);
+  assert.equal(calls,2);
+  assert.equal(res.statusCode,502);
+  assert.equal(res.body.stage,"input_validation");
+  assert.equal(res.body.code,"invalid_output");
+  assert.equal(res.body.detail,"job_quote_mismatch");
+  assert.doesNotMatch(JSON.stringify(res.body), /not in posting|Jane Doe|invented/);
+});
+
+test("incomplete report after successful validation never reaches MongoDB", async () => {
+  let calls = 0;
+  const controller = createGenerateInterviewController({
+    validate: async () => ({valid:true,errors:{},analysis:{skillGaps:[],skillAnalysis:"complete"}}),
+    generate: (input,analysis) => generateInterviewReport(input,analysis,async ()=>{
+      calls++;
+      return JSON.stringify({matchScore:70,projects:[],technicalQuestions:[],behavioralQuestions:[],preparationPlan:[]});
+    }),
+    save: async () => assert.fail("Do not save an incomplete report"),
+  });
+  const res=response();
+  await controller(request(),res);
+  assert.equal(calls,2);
+  assert.equal(res.statusCode,502);
+  assert.equal(res.body.stage,"interview_report");
 });
 
 test("image-only PDF returns a resume extraction error", async () => {

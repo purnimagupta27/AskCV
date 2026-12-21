@@ -16,12 +16,10 @@ type Practice = {
   preparationPlan: { day: number; focus: string; tasks: string[] }[];
 };
 
-type Project = { name: string; skillGaps: SkillGap[] };
 type Report = Practice & {
   skillAnalysis: SkillAnalysis;
   id: string;
   matchScore: number;
-  projects: Project[];
 };
 
 export function InterviewLayout() {
@@ -55,15 +53,12 @@ export function InterviewInput() {
   const editor = useRef<HTMLTextAreaElement>(null);
   const [resume, setResume] = useState<File>();
   const [job, setJob] = useState("");
-  const [about, setAbout] = useState("");
-  const [editingJob, setEditingJob] = useState(true);
   const [busy, setBusy] = useState(false);
   const [slow, setSlow] = useState(false);
   const [retryable, setRetryable] = useState(false);
   const [error, setError] = useState("");
 
-  function editDescription(isJob: boolean) {
-    setEditingJob(isJob);
+  function editDescription() {
     setError("");
     requestAnimationFrame(() => editor.current?.focus());
   }
@@ -87,14 +82,13 @@ export function InterviewInput() {
         !resume && "Resume: Upload your resume as a PDF using +.",
         !job.trim() && "Job description: Paste the company's requirements and responsibilities.",
       ].filter(Boolean);
-      if (!job.trim()) editDescription(true);
+      if (!job.trim()) editDescription();
       setError(`We couldn't process your request. Please add:\n${missing.join("\n")}`);
       return;
     }
     const data = new FormData();
     data.set("resume", resume);
     data.set("jobDescription", job.trim());
-    data.set("selfDescription", about.trim());
     setError("");
     setBusy(true);
     const timer = window.setTimeout(() => setSlow(true), 15000);
@@ -110,7 +104,7 @@ export function InterviewInput() {
         const fieldErrors = body?.errors as Record<string, unknown> | undefined;
         const details = fieldErrors && Object.entries(fieldErrors)
           .filter((entry): entry is [string, string] => typeof entry[1] === "string")
-          .map(([field, message]) => `${field === "jobDescription" ? "Job description" : field === "selfDescription" ? "Self-description" : "Resume"}: ${message}`);
+          .map(([field, message]) => `${field === "jobDescription" ? "Job description" : "Resume"}: ${message}`);
         setError(details?.length
           ? `${body?.message || "We couldn't process your request."}\n${details.join("\n")}`
           : body?.message || "We couldn't generate your report. Please try again.");
@@ -132,7 +126,7 @@ export function InterviewInput() {
     <main className="cv-shell cv-input">
       <section className="cv-intro">
         <h1>Prepare for your <em>next interview.</em></h1>
-        <p>Upload your resume and paste a company's job description to see which skills your resume is missing. An optional self-description helps personalize your interview practice.</p>
+        <p>Upload your resume and paste a company's job description to see which skills your resume is missing.</p>
       </section>
       <form onSubmit={submit} aria-busy={busy}>
         <div className="cv-composer">
@@ -151,16 +145,6 @@ export function InterviewInput() {
                 <button type="button" disabled={busy} aria-label="Remove resume" onClick={() => setResume(undefined)}>×</button>
               </div>
             )}
-            {(about || !editingJob) && (
-              <>
-                <button type="button" disabled={busy} aria-pressed={editingJob} onClick={() => editDescription(true)}>
-                  Job description {job.trim() && "✓"}
-                </button>
-                <button type="button" disabled={busy} aria-pressed={!editingJob} onClick={() => editDescription(false)}>
-                  Self-description {about.trim() && "✓"}
-                </button>
-              </>
-            )}
           </div>
           <div className="cv-message">
             <Menu.Root>
@@ -171,23 +155,20 @@ export function InterviewInput() {
                     <Menu.Item onClick={() => picker.current?.click()}>
                       Resume <small>PDF · up to 5 MB</small>
                     </Menu.Item>
-                    <Menu.Item onClick={() => editDescription(false)}>Self-description <small>Optional</small></Menu.Item>
-                    <Menu.Item onClick={() => editDescription(true)}>Job description</Menu.Item>
+                    <Menu.Item onClick={editDescription}>Job description</Menu.Item>
                   </Menu.Popup>
                 </Menu.Positioner>
               </Menu.Portal>
             </Menu.Root>
             <textarea
-              key={String(editingJob)}
               ref={editor}
               disabled={busy}
               rows={1}
-              aria-label={editingJob ? "Job description" : "Self-description"}
-              placeholder={editingJob ? "Paste the company's job description here" : "Tell us about yourself."}
-              value={editingJob ? job : about}
+              aria-label="Job description"
+              placeholder="Paste the company's job description here"
+              value={job}
               onChange={(event) => {
-                if (editingJob) setJob(event.target.value);
-                else setAbout(event.target.value);
+                setJob(event.target.value);
                 setError("");
               }}
             />
@@ -259,13 +240,13 @@ export function InterviewResult() {
 
 function SkillGaps({ gaps, analysis }: { gaps: SkillGap[]; analysis: SkillAnalysis }) {
   if (analysis === "unavailable") return <p className="cv-muted">We couldn't check your skills. Please try again.</p>;
-  if (analysis === "unspecified") return <p className="cv-muted">Paste the job's skill requirements to see what's missing.</p>;
+  if (analysis === "unspecified") return <p className="cv-muted">We couldn't identify any specific hard skills in this posting.</p>;
   if (!gaps.length) return <p className="cv-muted">{analysis === "partial"
-    ? "We could only check part of the posting and found no gaps there."
-    : "No relevant gaps found."}</p>;
+    ? "No missing hard skills found in the requirements we could verify."
+    : "No missing hard skills found."}</p>;
   return (
     <>
-      {analysis === "partial" && <p className="cv-muted">We could only check part of the job posting.</p>}
+      {analysis === "partial" && <p className="cv-muted">Some details couldn't be verified. These gaps may be incomplete.</p>}
       <ul className="cv-gaps">
         {gaps.map(({ skill, reason }) => {
           const start = reason.indexOf(skill);
@@ -281,23 +262,13 @@ function SkillGaps({ gaps, analysis }: { gaps: SkillGap[]; analysis: SkillAnalys
 }
 
 function PracticeSections({ report }: { report: Report }) {
-  const [scope, setScope] = useState("");
   const [showTailorNote, setShowTailorNote] = useState(false);
-  const projects = report.projects?.filter(project => Array.isArray(project.skillGaps)) ?? [];
-  const selected = projects.find(project => project.name === scope);
   return (
     <>
       <section className="cv-card">
-        <h2>Skill gaps</h2>
-        {projects.length > 0 && (report.skillAnalysis === "complete" || (report.skillAnalysis === "partial" && projects.some(p => p.skillGaps.length))) && (
-          <select className="cv-gap-filter" aria-label="Skill gaps for" value={scope}
-            onChange={event => setScope(event.target.value)}>
-            <option value="">Full resume</option>
-            {projects.map(project => <option key={project.name} value={project.name}>{project.name}</option>)}
-          </select>
-        )}
+        <h2>Missing hard skills</h2>
         <div aria-live="polite">
-          <SkillGaps gaps={selected?.skillGaps ?? report.skillGaps} analysis={report.skillAnalysis} />
+          <SkillGaps gaps={report.skillGaps} analysis={report.skillAnalysis} />
         </div>
         <div className="cv-tailor">
           <button type="button" className="cv-button" aria-expanded={showTailorNote}

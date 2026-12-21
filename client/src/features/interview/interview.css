@@ -31,7 +31,8 @@
 .cv-card summary { font-weight: 600; cursor: pointer; }
 .cv-card details p { color: #4f584a; white-space: pre-wrap; }
 .cv-card details strong { display: block; }
-.cv-gaps { margin: 16px 0 20px; padding: 0; list-style: none; }
+.cv-gaps { margin: 16px 0 20px; padding-left: 1.15em; list-style: disc; }
+.cv-gap::marker { color: #59734a; }
 .cv-gap { color: #414d3c; line-height: 1.6; }
 .cv-gap + .cv-gap { margin-top: 12px; border-top: 1px solid #e2e6da; padding-top: 12px; }
 .cv-gap strong { color: #23351e; font-weight: 650; }
@@ -136,15 +137,3 @@
   .cv-composer { padding: 9px; }
   .cv-intro p { font-size: 15px; }
 }
-
-.cv-gap-filter {
-  width: 100%;
-  padding: 10px 12px;
-  border: 1px solid #cdd6c1;
-  border-radius: 10px;
-  background: #f5f8ee;
-  color: #33432b;
-  font: inherit;
-  cursor: pointer;
-}
-.cv-gap-filter:focus-visible { outline: 2px solid #647344; outline-offset: 3px; }

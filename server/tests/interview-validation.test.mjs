@@ -1,101 +1,191 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { validateInterviewInput } from "../src/services/interview-validation.service.ts";
+import { withRateLimitRecovery } from "../src/services/completion.ts";
 
 const input = {
   resumeText: "Jane Doe. BCA student. Projects: React image gallery. Skills: React, Node.js.",
   jobDescription: "Frontend developer role using React and TypeScript.",
-  selfDescription: "I enjoy building accessible React interfaces.",
 };
-
+const requirement = (skill, jobQuote, extra = {}) => ({
+  skill, jobQuote, example: "", priority: "required", target: "applied", evidence: [], ...extra,
+});
 const validFields = {
   resume: { valid: true, reason: "" },
   jobDescription: { valid: true, reason: "" },
-  selfDescription: { valid: true, reason: "" },
+  skillEvidence: { requirements: [
+    requirement("React", "Frontend developer role using React and TypeScript."),
+    requirement("TypeScript", "Frontend developer role using React and TypeScript."),
+  ] },
 };
+const reply = assessment => async () => JSON.stringify(assessment);
 
-function completion(fields, requests) {
-  return async (request) => {
-    requests.push(request);
-    return { choices: [{ message: { content: JSON.stringify(fields) } }] };
-  };
-}
-
-test("reports an unrelated job description in the correct field", async () => {
+test("validates both documents and extracts verified gaps in one request", async () => {
   const requests = [];
-  const result = await validateInterviewInput(input, completion({
-    ...validFields,
-    jobDescription: { valid: false, reason: "Describe a role and its responsibilities." },
-  }, requests));
-  assert.deepEqual(result, { valid: false, errors: { jobDescription: "Describe a role and its responsibilities." } });
-  assert.equal(requests.length, 1);
+  const result = await validateInterviewInput(input, async (stage, prompt, data, schema) => {
+    requests.push(stage);
+    assert.deepEqual(data, { resume: input.resumeText, jobDescription: input.jobDescription });
+    assert.deepEqual(Object.keys(schema.shape), ["resume", "jobDescription", "skillEvidence"]);
+    assert.match(prompt, /career switches with relevant evidence/);
+    assert.match(prompt, /any profession/i);
+    assert.doesNotMatch(prompt, /report only missing skills/i);
+    return JSON.stringify(validFields);
+  });
+  assert.deepEqual(requests, ["input_validation"]);
+  assert.equal(result.valid, true);
+  assert.deepEqual(result.analysis.skillGaps.map(g => g.skill), ["TypeScript"]);
 });
 
-test("reports unrelated self-description, when present", async () => {
-  const result = await validateInterviewInput(input, completion({
-    ...validFields,
-    selfDescription: { valid: false, reason: "Tell us about your experience or interests." },
-  }, []));
-  assert.deepEqual(result.errors, { selfDescription: "Tell us about your experience or interests." });
+test("formatting differences and known aliases recover the original posting text without a retry", async () => {
+  const candidate = {resumeText:"Skills: NodeJS", jobDescription:"Hands–on React and Node.js experience"};
+  const requirements = [
+    requirement("React.js", "Hands-on React and Node.js experience."),
+    requirement("NodeJS", "NodeJS"),
+  ];
+  let calls = 0;
+  const result = await validateInterviewInput(candidate, async () => {
+    calls++;
+    return JSON.stringify({...validFields, skillEvidence:{requirements}});
+  });
+  assert.equal(calls,1);
+  assert.deepEqual(result.analysis.skillGaps.map(g => [g.skill,g.jobQuote]), [["React",candidate.jobDescription]]);
 });
 
-test("reports an unrelated document or a clearly unusable resume", async () => {
-  const result = await validateInterviewInput(input, completion({
-    ...validFields,
-    resume: { valid: false, reason: "Add education, skills, experience, or projects." },
-  }, []));
-  assert.deepEqual(result.errors, { resume: "Add education, skills, experience, or projects." });
+test("a paraphrased resume quote cannot block a skill independently matched in the resume", async () => {
+  const requirements = [
+    requirement("JavaScript", "JavaScript", {evidence:[{level:"applied",quote:"Used Node.js for APIs"}]}),
+    requirement("Docker", "Docker"),
+  ];
+  const result = await validateInterviewInput({...input,jobDescription:"JavaScript and Docker required."},
+    reply({...validFields,skillEvidence:{requirements}}));
+  assert.deepEqual(result.analysis.skillGaps.map(g=>g.skill),["Docker"]);
 });
 
-test("permits a student resume without employment history and empty self-description", async () => {
-  const requests = [];
-  const result = await validateInterviewInput({ ...input, selfDescription: "" }, completion({
-    ...validFields,
-    selfDescription: { valid: false, reason: "Missing candidate description." },
-  }, requests));
-  assert.deepEqual(result, { valid: true, errors: {} });
-  assert.equal(JSON.parse(requests[0].messages[1].content).selfDescription, "");
+test("unverified claims still fail, with a specific safe reason after one retry", async () => {
+  for (const [row, detail] of [
+    [requirement("React", "unrelated company text"), "job_quote_mismatch"],
+    [requirement("Java", "JavaScript"), "skill_name_mismatch"],
+    [requirement("TypeScript", "TypeScript", {evidence:[{level:"applied",quote:"Invented private text"}]}), "resume_quote_mismatch"],
+  ]) {
+    let calls = 0;
+    await assert.rejects(validateInterviewInput({...input,jobDescription:input.jobDescription + " JavaScript."}, async () => {
+      calls++;
+      return JSON.stringify({...validFields,skillEvidence:{requirements:[row]}});
+    }), {stage:"input_validation",reason:"invalid_output",detail});
+    assert.equal(calls,2);
+  }
 });
 
-test("keeps plausible borderline input when model considers it valid", async () => {
-  const result = await validateInterviewInput(input, completion(validFields, []));
-  assert.deepEqual(result, { valid: true, errors: {} });
+test("rejects a mismatched profession through the job description field, without skill verification", async () => {
+  const result = await validateInterviewInput({
+    resumeText: "LLB. Legal associate; drafted contracts.",
+    jobDescription: "Software developer using React.",
+  }, reply({
+    resume: validFields.resume,
+    jobDescription: { valid: false, reason: "Choose a role related to the skills or experience in your resume." },
+    skillEvidence: { requirements: [] },
+  }));
+  assert.deepEqual(result, { valid: false, errors: { jobDescription: "Choose a role related to the skills or experience in your resume." } });
+});
+test("reports an unrelated document and a vague job posting in their fields", async () => {
+  const result = await validateInterviewInput(input, reply({
+    resume: { valid: false, reason: "Upload a resume." },
+    jobDescription: { valid: false, reason: "Paste the responsibilities." },
+    skillEvidence: { requirements: [] },
+  }));
+  assert.deepEqual(result.errors, {resume: "Upload a resume.", jobDescription: "Paste the responsibilities."});
 });
 
-test("rejects malformed AI validation data rather than treating it as user error", async () => {
-  await assert.rejects(validateInterviewInput(input, async () => ({ choices: [{ message: { content: "oops" } }] })));
-  await assert.rejects(validateInterviewInput(input, async () => { throw { status: 504 }; }), { reason: "timeout" });
+test("accepts relevant career switches and non-software roles with gaps", async () => {
+  const cases = [
+    ["BBA. Built a React storefront.", "Frontend developer: React, Docker.", "Docker"],
+    ["LLB. Drafted contracts during internship.", "Legal associate: contract review, legal research.", "legal research"],
+    ["BCom. Used spreadsheets for bookkeeping.", "Accountant: financial reporting and Tally.", "Tally"],
+  ];
+  for (const [resumeText, jobDescription, gap] of cases) {
+    const result = await validateInterviewInput({resumeText, jobDescription}, reply({
+      ...validFields,
+      skillEvidence: { requirements: [requirement(gap, jobDescription)] },
+    }));
+    assert.equal(result.valid, true);
+    assert.ok(result.analysis.skillGaps.some(g => g.skill === gap));
+  }
 });
 
-test("retries a transient Groq JSON validation failure once", async () => {
+test("only the extraction stage is retried for partial or invalid evidence", async () => {
   let attempts = 0;
-  const result = await validateInterviewInput(input, async () => {
-    attempts += 1;
-    if (attempts === 1) {
-      throw { status: 400, error: { error: { code: "json_validate_failed" } } };
-    }
-    return { choices: [{ message: { content: JSON.stringify(validFields) } }] };
+  const bad = {...validFields, skillEvidence: {requirements: [
+    ...validFields.skillEvidence.requirements,
+    requirement("imaginary", input.jobDescription),
+  ]}};
+  const result = await validateInterviewInput(input, async stage => {
+    assert.equal(stage, "input_validation");
+    return JSON.stringify(++attempts === 1 ? bad : validFields);
   });
   assert.equal(attempts, 2);
-  assert.deepEqual(result, { valid: true, errors: {} });
-});
-
-test("does not retry authentication or configuration errors", async () => {
-  let attempts = 0;
+  assert.equal(result.valid, true);
+  attempts = 0;
   await assert.rejects(validateInterviewInput(input, async () => {
-    attempts += 1;
-    throw { status: 401, error: { error: { code: "invalid_api_key" } } };
-  }));
-  assert.equal(attempts, 1);
+    attempts++;
+    return JSON.stringify(bad);
+  }), {stage: "input_validation", reason: "invalid_output"});
+  assert.equal(attempts, 2);
 });
 
-test("empty or malformed validation replies recover once", async () => {
-  for (const content of [null, "oops", "{}"]) {
+test("empty extraction for an explicit technical posting is repaired", async () => {
+  let calls = 0;
+  const result = await validateInterviewInput(input, async () =>
+    JSON.stringify(++calls === 1 ? {...validFields, skillEvidence: {requirements: []}} : validFields));
+  assert.equal(calls, 2);
+  assert.equal(result.analysis.skillGaps[0].skill, "TypeScript");
+});
+
+test("unrecoverable failures distinguish missing skills, bad JSON and schema errors", async () => {
+  for (const [raw, detail] of [
+    ["{", "invalid_json"],
+    ['{"resume":false}', "schema_mismatch"],
+    [JSON.stringify({...validFields,skillEvidence:{requirements:[]}}), "empty_skill_extraction"],
+  ]) {
     let calls = 0;
-    const result = await validateInterviewInput(input, async () => ({
-      choices: [{ message: { content: ++calls === 1 ? content : JSON.stringify(validFields) } }],
-    }));
+    await assert.rejects(validateInterviewInput(input, async () => {
+      calls++;
+      return raw;
+    }), {reason:"invalid_output",detail});
+    assert.equal(calls,2);
+  }
+});
+
+test("no hard skills in a valid posting is distinct from failed extraction", async () => {
+  const result = await validateInterviewInput({
+    resumeText: "Experienced receptionist", jobDescription: "Receptionist: communicate with visitors.",
+  }, reply({...validFields, skillEvidence: {requirements: []}}));
+  assert.equal(result.analysis.skillAnalysis, "unspecified");
+  assert.deepEqual(result.analysis.skillGaps, []);
+});
+
+test("malformed or empty validation output retries once", async () => {
+  for (const content of ["", "oops", "{}"]) {
+    let calls = 0;
+    const result = await validateInterviewInput(input, async () => ++calls === 1 ? content : JSON.stringify(validFields));
     assert.equal(calls, 2);
     assert.equal(result.valid, true);
   }
+});
+test("permanent validation provider errors do not retry", async () => {
+  let attempts = 0;
+  await assert.rejects(validateInterviewInput(input, async () => {
+    attempts++;
+    throw {status: 401};
+  }), {reason: "provider"});
+  assert.equal(attempts, 1);
+});
+test("Groq schema rejection recovers valid output locally", async () => {
+  let calls = 0;
+  const run = withRateLimitRecovery(async () => {
+    calls++;
+    throw {status: 400, error: {error: {code: "json_validate_failed", failed_generation: JSON.stringify({...validFields, extra: true})}}};
+  });
+  const result = await validateInterviewInput(input, run);
+  assert.equal(calls, 1);
+  assert.equal(result.valid, true);
 });

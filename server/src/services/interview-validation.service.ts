@@ -1,70 +1,51 @@
-import { batch, withRateLimitRecovery } from "./completion.js";
-import Groq from "groq-sdk";
+import { batch, complete, InvalidOutput, withRateLimitRecovery, type Complete } from "./completion.js";
 import { z } from "zod";
 import { interviewValidationPrompt } from "../prompts/interview-validation.prompt.js";
-
-const ai = new Groq({ apiKey: process.env.GROQ_API_KEY, timeout: 20000, maxRetries: 0 });
+import { skillEvidencePrompt } from "../prompts/skill-evidence.prompt.js";
+import { compareSkills, skillEvidenceSchema } from "./skill-gaps.js";
 
 const fieldSchema = z.object({ valid: z.boolean(), reason: z.string() });
 const assessmentSchema = z.object({
   resume: fieldSchema,
   jobDescription: fieldSchema,
-  selfDescription: fieldSchema,
+  skillEvidence: skillEvidenceSchema,
 });
 
-export type InterviewInput = {
-  resumeText: string;
-  jobDescription: string;
-  selfDescription: string;
+export type InterviewInput = { resumeText: string; jobDescription: string };
+export type InputErrors = { resume?: string; jobDescription?: string };
+export type SkillAnalysis = {
+  skillGaps: ReturnType<typeof compareSkills>["overview"];
+  skillAnalysis: "complete" | "unspecified";
 };
-
-type ValidationRequest = {
-  model: string;
-  messages: Array<{ role: "system" | "user"; content: string }>;
-  response_format: {
-    type: "json_schema";
-    json_schema: { name: string; strict: boolean; schema: Record<string, unknown> };
-  };
-};
+export type InputAssessment =
+  | { valid: false; errors: InputErrors }
+  | { valid: true; errors: InputErrors; analysis: SkillAnalysis };
 
 export async function validateInterviewInput(
   input: InterviewInput,
-  complete: (request: ValidationRequest) => Promise<{ choices: Array<{ message: { content: string | null } }> }> =
-    (request) => ai.chat.completions.create(request),
-): Promise<{ valid: boolean; errors: { resume?: string; jobDescription?: string; selfDescription?: string } }> {
-  const run = withRateLimitRecovery(async (_name, prompt, data, shape) => {
-    const request: ValidationRequest = {
-      model: "openai/gpt-oss-20b",
-      messages: [
-        { role: "system", content: prompt },
-        { role: "user", content: JSON.stringify(data) },
-      ],
-      response_format: {
-        type: "json_schema",
-        json_schema: {
-          name: "interview_input_validation",
-          strict: true,
-          schema: z.toJSONSchema(shape),
-        },
-      },
-    };
-
-    const response = await complete(request);
-    return response.choices[0]?.message.content ?? "";
-  });
-  const assessment = await batch(run, "input_validation", interviewValidationPrompt, input,
-    assessmentSchema, raw => assessmentSchema.parse(raw));
-  const errors: { resume?: string; jobDescription?: string; selfDescription?: string } = {};
-
-  if (!assessment.resume.valid) {
-    errors.resume = assessment.resume.reason.trim().slice(0, 200) || "Add your education, skills, experience, or projects to the resume.";
-  }
-  if (!assessment.jobDescription.valid) {
-    errors.jobDescription = assessment.jobDescription.reason.trim().slice(0, 200) || "Paste the responsibilities and requirements from the company's job posting.";
-  }
-  if (input.selfDescription && !assessment.selfDescription.valid) {
-    errors.selfDescription = assessment.selfDescription.reason.trim().slice(0, 200) || "Tell us about yourself, your projects, or your goals.";
-  }
-
-  return { valid: Object.keys(errors).length === 0, errors };
+  run: Complete = withRateLimitRecovery(complete),
+): Promise<InputAssessment> {
+  const data = { resume: input.resumeText, jobDescription: input.jobDescription };
+  return batch(run, "input_validation", interviewValidationPrompt + "\n" + skillEvidencePrompt,
+    data, assessmentSchema, raw => {
+      const assessment = assessmentSchema.parse(raw);
+      const errors: InputErrors = {};
+      if (!assessment.resume.valid) {
+        errors.resume = assessment.resume.reason.trim().slice(0, 200) ||
+          "Add your education, skills, experience, or projects to the resume.";
+      }
+      if (!assessment.jobDescription.valid) {
+        errors.jobDescription = assessment.jobDescription.reason.trim().slice(0, 200) ||
+          "Paste a relevant company's job posting with responsibilities and requirements.";
+      }
+      if (Object.keys(errors).length) return { valid: false, errors };
+      const skills = compareSkills(assessment.skillEvidence, data);
+      // Retry invalid or incomplete evidence before generating the report.
+      if (skills.partial) throw new InvalidOutput("empty_skill_extraction");
+      return {
+        valid: true,
+        errors: {},
+        analysis: { skillGaps: skills.overview, skillAnalysis: skills.count ? "complete" : "unspecified" },
+      };
+    });
 }

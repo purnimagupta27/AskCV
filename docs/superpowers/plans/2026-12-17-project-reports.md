@@ -1,5 +1,7 @@
 # AskCV project reports implementation plan
 
+> Historical plan. For the current report pipeline, see [the combined report guide](../../project-reports-guide.md).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Turn one resume into separate, evidence-backed reports with 10 technical questions, 10 behavioral questions and seven practice days per project.
@@ -12,7 +14,7 @@
 
 ## Global Constraints
 
-- Required text-based PDF up to 5 MB and a job description or target role. Self-description stays optional.
+- Required text-based PDF up to 5 MB and a job description or target role.
 - All pages count. One report per confirmed project, including exactly 10 distinct technical and 10 distinct behavioral questions. Every day from 1 through 7 appears exactly once in each plan.
 - No job search. No automatic scroll snapping. Keep the Google flow, legacy combined reports and existing landing hero.
 - Treat source text, descriptions and resume content as untrusted data. Never execute code or grant the model network or tool access. No private repository support in this iteration.

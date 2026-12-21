@@ -1,5 +1,7 @@
 # AskCV project reports · design and code walkthrough
 
+> Historical plan. For the current report pipeline, see [the combined report guide](../../project-reports-guide.md).
+
 **Start with the example below.** This is a proposal. Only this walkthrough and the implementation plan have been added. The running app still creates one combined report.
 
 ## What the user gets
@@ -50,18 +52,18 @@ Read in order. Paths below are relative to the repository root.
 | 1 | `client/src/features/landing/LandingPage.tsx` | Starts Google sign-in or opens the interview page. The sample report is independent of generation. |
 | 2 | `client/src/features/landing/sampleProjects.ts` | Holds fictional questions, answers and practice tasks. The sample currently has five questions of each type and derives the day count from the gaps. |
 | 3 | `client/src/lib/auth-client.ts`, `client/src/App.tsx` | Create the API client and synchronize the current session with Redux. |
-| 4 | `client/src/app.routes.tsx`, `client/src/features/interview/InterviewPages.tsx` | Guard the interview area. The form sends resume, jobDescription and selfDescription in FormData to POST /api/interview/generate with cookies. |
+| 4 | `client/src/app.routes.tsx`, `client/src/features/interview/InterviewPages.tsx` | Guard the interview area. The form sends resume and jobDescription in FormData to POST /api/interview/generate with cookies. |
 | 5 | `server/src/app.ts`, `server/src/routes/interview.routes.ts` | Mount the interview router and connect the generate endpoint to its middleware and controller. |
 | 6 | `server/src/middlewares/requireAuth.ts`, `server/src/middlewares/multer.middleware.ts` | Check the session first, then accept a single PDF in memory up to 5 MB. |
 | 7 | `server/src/controllers/interview.controller.ts` | Check input fields and the PDF header, extract text from every page, run validation, call generation, save the result and return HTTP 201. |
-| 8 | `server/src/prompts/interview-validation.prompt.ts`, `server/src/services/interview-validation.service.ts` | Define acceptable inputs and ask Groq to validate each field. Empty self-description is allowed. |
+| 8 | `server/src/prompts/interview-validation.prompt.ts`, `server/src/services/interview-validation.service.ts` | Define acceptable inputs and ask Groq to validate each field. |
 | 9 | `server/src/prompts/interview.prompt.ts`, `server/src/services/ai.service.ts` | Request a single structured report from Groq. Zod checks the fields but does not enforce 10 + 10 questions or seven days. There is no repository reader here. |
 | 10 | `server/src/models/interview.model.ts` | Persist the report with its owner. The controller maps API preparationPlan to the database field preparationPlans. |
 | 11 | `client/src/features/interview/InterviewPages.tsx` | Pass the response and owner ID through router state to /interview/result. A direct link without that state cannot retrieve a saved report. |
 
 ## Proposed decisions to review
 
-- Keep resume and target role required. Keep self-description optional. Use the full resume for context, but do not attribute experience to a particular project without support.
+- Keep resume and target role required. Use the full resume for context, but do not attribute experience to a particular project without support.
 - Start with public GitHub repositories. Allow separate frontend and backend repositories for one project or different folders of a shared repository. A profile, live deployment or missing link needs confirmation. Google login does not authorize private GitHub access.
 - Support a clearly marked resume-only report when the user explicitly skips code review. Never silently substitute it for a failed review. Show coverage, missing files and limitations.
 - Keep the existing combined report available. Generate the new reports one project at a time. A failed project can be retried without charging for or losing successful projects.

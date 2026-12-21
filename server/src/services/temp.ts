@@ -45,26 +45,6 @@ Study Planner | React, TypeScript, Redux Toolkit
 - Added responsive layouts for phones and desktop screens.
 `.trim();
 
-export const selfDescription = `
-I'm a BCA student applying for my first full stack internship. I'm strongest
-at building React screens and connecting them to Express APIs. When something
-breaks, I usually reproduce it in the browser, check the network request, and
-test the API separately in Postman to see where the behavior changes.
-
-One bug I learned from was duplicate voting. I initially checked whether a
-vote already existed before creating one. Two requests could both pass that
-check, so I added a unique index and handled the database error in the API.
-I can explain the fix, but I'd like to get better at discussing its tradeoffs
-and how I would test it.
-
-I have mostly worked on solo projects and college assignments. I use Git
-branches and commits, and I want more practice reviewing pull requests and
-working with feedback. I'm also learning automated tests and have only basic
-experience with CI and deployment. For this interview, I want to practice
-explaining my projects clearly and answering practical questions about React,
-REST APIs, MongoDB, and debugging.
-`.trim();
-
 export const jobDescription = `
 FULL STACK DEVELOPER INTERN | NORTHSTAR WORKSPACE (FICTIONAL)
 Duration: 3 months | Level: Student or recent graduate

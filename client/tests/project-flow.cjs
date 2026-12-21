@@ -19,9 +19,8 @@ async function main() {
     });
     await page.route("https://fonts.googleapis.com/**", (r) => r.abort());
     let calls = 0;
-    const gap = { skill: "Testing", reason: "Your resume lists Testing, but it doesn't show how you used it." };
-    const projectGap = { skill: "Testing", reason: "This project description lists Testing, but it doesn't show how you used it." };
-    const projects = [{ name: "Planner", skillGaps: [projectGap] }, { name: "Weather app", skillGaps: [] }];
+    const gap = { skill: "Testing", reason: "The job calls for Testing, but your resume gives no example of checking how the API responds to invalid input." };
+    const projects = [{ name: "Planner", skillGaps: [] }, { name: "Weather app", skillGaps: [] }];
     const extraRequests = [];
     const signed = true;
     const errors = [];
@@ -57,8 +56,9 @@ async function main() {
         const practice = {
           technicalQuestions: questions("Technical"),
           behavioralQuestions: questions("Behavioral"),
-          skillGaps: [], preparationPlan: [],
+          skillGaps: [], preparationPlan: Array.from({length:7}, (_,i)=>({day:i+1, focus:"Practice "+(i+1), tasks:["Review"]})),
         };
+        assert.deepEqual([...request.postData().matchAll(/name="([^"]+)"/g)].map(match=>match[1]).filter(name=>name!=="student.pdf").sort(), ["jobDescription","resume"]);
         calls++;
         if (calls === 1) return reply({ message: "Temporarily unavailable" }, 503);
         return reply({ id: "combined", matchScore: 71, ...practice, skillAnalysis: "complete",
@@ -85,9 +85,11 @@ async function main() {
     assert.equal(await page.locator("textarea").inputValue(), posting);
     assert.equal(calls, 1);
     await page.getByRole("button", { name: "Retry report" }).click();
-    const filter = page.getByLabel("Skill gaps for");
-    await filter.waitFor();
+    await page.getByRole("heading", { name: "Missing hard skills" }).waitFor();
+    assert.equal(await page.getByRole("combobox").count(), 0);
     assert.equal(await page.locator(".cv-gap").count(), 2);
+    assert.equal(await page.locator(".cv-gap").first().innerText(), gap.reason);
+    assert.equal(await page.locator(".cv-gap").first().evaluate(el => getComputedStyle(el).listStyleType), "disc");
     assert.equal(await page.locator(".cv-gap strong").last().innerText(), "WordPress");
     assert.equal(await page.locator(".cv-gap").last().innerText(), "The job asks for WordPress experience, but your resume doesn't mention it.");
     assert.equal(await page.locator(".cv-gap details, .cv-gap summary").count(), 0);
@@ -99,14 +101,7 @@ async function main() {
     await tailor.click();
     assert.equal(await tailor.getAttribute("aria-expanded"), "false");
     assert.equal(calls, 2);
-    await filter.selectOption("Planner");
-    assert.equal(await page.locator(".cv-gap").count(), 1);
-    assert.equal(await page.locator(".cv-gap").innerText(), projectGap.reason);
-    await filter.selectOption("Weather app");
-    await page.getByText(/No relevant gaps/).waitFor();
-    await filter.selectOption({ label: "Full resume" });
-    assert.equal(await page.locator(".cv-gap").count(), 2);
-    assert.equal(await page.locator(".cv-results .cv-card > details:not(.cv-gap)").count(), 20);
+    assert.equal(await page.locator(".cv-results .cv-card > details:not(.cv-gap)").count(), 27);
     assert.deepEqual(extraRequests, []);
     assert.equal(calls, 2);
     assert.deepEqual(errors, []);
