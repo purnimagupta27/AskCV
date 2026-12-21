@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { authClient } from "../../../lib/auth-client";
+import { ErrorDialog } from "../../../components/ErrorDialog";
 
 export function SignOutButton({ className }: { className: string }) {
   const [busy, setBusy] = useState(false);
@@ -26,7 +27,9 @@ export function SignOutButton({ className }: { className: string }) {
       <button className={className} disabled={busy} onClick={signOut}>
         {busy ? "Signing out…" : "Sign out"}
       </button>
-      {failed && <p role="alert">Sign-out failed. Please try again.</p>}
+      {failed && <ErrorDialog title="Sign-out failed"
+        messages={["Check your connection and try again."]}
+        onDismiss={() => setFailed(false)} retry={{ label: "Try again", run: signOut }} />}
     </div>
   );
 }

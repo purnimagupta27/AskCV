@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { authClient } from "../../lib/auth-client";
+import { ErrorDialog } from "../../components/ErrorDialog";
 import { SignOutButton } from "../auth/components/SignOutButton";
 import { useAppSelector } from "../../utils/auth-store";
 import styles from "./LandingPage.module.css";
@@ -133,9 +134,7 @@ export default function LandingPage() {
   const [failed, setFailed] = useState(false);
   const disabled = busy || status === "loading";
 
-  async function signIn() {
-    if (disabled) return;
-    setBusy(true);
+  function clearLoginError() {
     setFailed(false);
     if (params.has("error")) {
       const next = new URLSearchParams(params);
@@ -143,6 +142,12 @@ export default function LandingPage() {
       next.delete("error_description");
       setParams(next, { replace: true });
     }
+  }
+
+  async function signIn() {
+    if (disabled) return;
+    setBusy(true);
+    clearLoginError();
     try {
       const { data, error } = await authClient.signIn.social({
         provider: "google",
@@ -217,9 +222,10 @@ export default function LandingPage() {
         </nav>
       </header>
       {!user && (failed || params.has("error")) && (
-        <p role="alert" className={styles.loginError}>
-          Google sign-in didn't finish. Please try again.
-        </p>
+        <ErrorDialog title="Google sign-in didn't finish"
+          messages={["Try signing in again to continue to AskCV."]}
+          onDismiss={clearLoginError}
+          retry={disabled ? undefined : { label: "Try again", run: signIn }} />
       )}
 
       {fullScreen !== null && (
