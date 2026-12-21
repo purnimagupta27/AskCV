@@ -2,6 +2,7 @@ import landing from "../landing/LandingPage.module.css";
 import { useRef, useState, type FormEvent } from "react";
 import { Link, Navigate, Outlet, useLocation, useMatch, useNavigate } from "react-router";
 import { API_URL, authClient } from "../../lib/auth-client";
+import { ErrorDialog } from "../../components/ErrorDialog";
 import { useAppSelector } from "../../utils/auth-store";
 import { SignOutButton } from "../auth/components/SignOutButton";
 import "./interview.css";
@@ -10,18 +11,20 @@ import { ReportStory } from "./ReportStory";
 import { gapNotice, type Question, type ReportContent, type SkillAnalysis, type SkillGap } from "./report";
 
 type Report = ReportContent & { id: string; skillAnalysis: SkillAnalysis };
+type InputError = { messages: string[]; field?: "job" | "resume"; retryable?: boolean };
 
 export function InterviewLayout() {
   const { user, status } = useAppSelector((state) => state.auth);
   const { refetch } = authClient.useSession();
   const preparing = useMatch("/interview");
+  const navigate = useNavigate();
 
   if (status === "loading") return <main className="cv-shell" role="status">Checking your session.</main>;
   if (status === "error") return (
-    <main className="cv-shell">
-      <p role="alert">We couldn't check your session.</p>
-      <button className="cv-button" onClick={() => void refetch()}>Retry connection</button>
-    </main>
+    <ErrorDialog title="We couldn't check your session"
+      messages={["Check your connection and try again."]}
+      dismissLabel="Go home" onDismiss={() => navigate("/", { replace: true })}
+      retry={{ label: "Retry connection", run: () => void refetch() }} />
   );
   if (!user) return <Navigate to="/" replace />;
   if (preparing) return (
@@ -54,40 +57,47 @@ export function InterviewInput() {
   const [job, setJob] = useState("");
   const [busy, setBusy] = useState(false);
   const [slow, setSlow] = useState(false);
-  const [retryable, setRetryable] = useState(false);
-  const [error, setError] = useState("");
-
-  const [resumeError, setResumeError] = useState("");
-  const [jobError, setJobError] = useState("");
+  const [error, setError] = useState<InputError>();
+  const form = useRef<HTMLFormElement>(null);
   const upload = useRef<HTMLButtonElement>(null);
+
+  function showFieldErrors(jobMessage: string, resumeMessage: string) {
+    setError({
+      messages: [jobMessage, resumeMessage].filter(Boolean),
+      field: jobMessage ? "job" : "resume",
+    });
+  }
+
+  function dismissError() {
+    setError(undefined);
+    if (error?.field === "job") editor.current?.focus();
+    else if (error?.field === "resume") upload.current?.focus();
+    else form.current?.querySelector<HTMLButtonElement>("button[type=submit]")?.focus();
+  }
 
   function chooseResume(file?: File) {
     if (!file || busy) return;
-    setError("");
     if (!file.size || !/\.pdf$/i.test(file.name) || file.size > 5 * 1024 * 1024) {
-      setResumeError("Choose a non-empty PDF up to 5 MB.");
+      showFieldErrors("", "Choose a non-empty PDF up to 5 MB.");
       return;
     }
     setResume(file);
-    setResumeError("");
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy) return;
-    setRetryable(false);
-    setResumeError(resume ? "" : "Upload your resume as a PDF.");
-    setJobError(job.trim() ? "" : "Paste the job requirements and responsibilities.");
     if (!resume || !job.trim()) {
-      setError("");
-      if (!job.trim()) editor.current?.focus();
-      else upload.current?.focus();
+      showFieldErrors(
+        job.trim() ? "" : "Paste the job requirements and responsibilities.",
+        resume ? "" : "Upload your resume as a PDF.",
+      );
       return;
     }
     const data = new FormData();
     data.set("resume", resume);
     data.set("jobDescription", job.trim());
-    setError("");
+    setError(undefined);
     setBusy(true);
     const timer = window.setTimeout(() => setSlow(true), 15000);
     try {
@@ -98,22 +108,24 @@ export function InterviewInput() {
       });
       if (!response.ok) {
         const body = await response.json().catch(() => null);
-        setRetryable(response.status === 429 || response.status >= 500);
         const fields = body?.errors;
         const resumeMessage = typeof fields?.resume === "string" ? fields.resume : "";
         const jobMessage = typeof fields?.jobDescription === "string" ? fields.jobDescription : "";
-        setResumeError(resumeMessage);
-        setJobError(jobMessage);
-        if (!resumeMessage && !jobMessage) {
-          setError(body?.message || "We couldn't generate your report. Please try again.");
+        if (resumeMessage || jobMessage) {
+          showFieldErrors(jobMessage, resumeMessage);
+        } else {
+          setError({
+            messages: [typeof body?.message === "string" && body.message.trim()
+              ? body.message : "Please try again in a moment."],
+            retryable: response.status === 429 || response.status >= 500,
+          });
         }
         return;
       }
       const report: Report = await response.json();
       navigate("/interview/result", { state: { report, owner: user?.id } });
     } catch {
-      setRetryable(true);
-      setError("We couldn't connect to AskCV. Check your connection and try again.");
+      setError({ messages: ["We couldn't connect to AskCV. Check your connection and try again."], retryable: true });
     } finally {
       window.clearTimeout(timer);
       setSlow(false);
@@ -128,7 +140,7 @@ export function InterviewInput() {
         <h1>Prepare for your next interview.</h1>
         <p>Upload your resume and paste the job description for a personalized interview report.</p>
       </div>
-      <form onSubmit={submit} aria-busy={busy}>
+      <form ref={form} onSubmit={submit} aria-busy={busy}>
         <div className="cv-composer"
           onDragOver={event => {
             if (event.dataTransfer.types.includes("Files")) event.preventDefault();
@@ -140,16 +152,10 @@ export function InterviewInput() {
           }}>
           <label htmlFor="job-description">Job description</label>
           <textarea id="job-description" ref={editor} disabled={busy} rows={4}
-            aria-invalid={!!jobError} aria-describedby={jobError ? "job-error" : undefined}
             placeholder="Paste the company's job description here"
             value={job}
-            onChange={event => {
-              setJob(event.target.value);
-              setJobError("");
-              setError("");
-            }}
+            onChange={event => setJob(event.target.value)}
           />
-          {jobError && <p id="job-error" className="cv-field-error" role="alert">{jobError}</p>}
           <div className="cv-toolbar">
             <div className="cv-upload">
               <input hidden ref={picker} type="file" accept=".pdf,application/pdf"
@@ -161,7 +167,7 @@ export function InterviewInput() {
               <div className="cv-attachment">
                 <button type="button" ref={upload} disabled={busy}
                   aria-label={resume ? "Replace resume " + resume.name : "Upload resume"}
-                  aria-describedby={resumeError ? "resume-error" : !resume ? "file-hint" : undefined}
+                  aria-describedby={resume ? undefined : "file-hint"}
                   title={resume ? "Replace resume" : "Choose a PDF or drop it here"}
                   onClick={() => picker.current?.click()}>
                   <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor"
@@ -174,17 +180,14 @@ export function InterviewInput() {
                   <button type="button" disabled={busy} aria-label="Remove resume"
                     onClick={() => {
                       setResume(undefined);
-                      setResumeError("");
-                      setError("");
                       upload.current?.focus();
                     }}>
                     <svg width="18" height="18" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
                       <path d="m6 6 12 12M6 18 18 6" />
                     </svg>
                   </button>
-                ) : <small id="file-hint">PDF &middot; Up to 5 MB</small>}
+                ) : <small id="file-hint"></small>}
               </div>
-              {resumeError && <p id="resume-error" className="cv-field-error" role="alert">{resumeError}</p>}
             </div>
             <button type="submit" className={landing.primary} disabled={busy} aria-label="Generate interview report">
               {busy ? <>Generating report <span className="spinner" /></> : <>Generate report
@@ -195,22 +198,21 @@ export function InterviewInput() {
             </button>
           </div>
         </div>
-        {error && <div className="cv-feedback">
-          <p role="alert">{error}</p>
-          {retryable && resume && job.trim() && !busy && <>
-            <p>Your PDF and job description are still here.</p>
-            <button className={landing.outline} type="submit">Retry report</button>
-          </>}
-        </div>}
         {busy && <p className="cv-progress" role="status">
           {slow ? "Still working on your report. Keep this page open while you wait."
             : "Preparing your questions and checking skill gaps..."}
         </p>}
       </form>
+      {error && <ErrorDialog
+        title={error.field ? "Check your details" : "We couldn't generate your report"}
+        messages={error.messages}
+        onDismiss={dismissError}
+        retry={error.retryable ? { label: "Retry report", run: () => form.current?.requestSubmit() } : undefined}
+      />}
       <ul className="cv-includes" aria-label="Included in your report">
         {[
-          [landing.lavender, "M8 6l-6 6 6 6m8-12 6 6-6 6M14 4l-4 16", "10 technical questions"],
-          [landing.lime, "M4 4h16a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1h-9l-6 4v-4H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1ZM7 9h10M7 13h6", "10 behavioral questions"],
+          [landing.lavender, "M8 6l-6 6 6 6m8-12 6 6-6 6M14 4l-4 16", "Technical questions"],
+          [landing.lime, "M4 4h16a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1h-9l-6 4v-4H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1ZM7 9h10M7 13h6", "Behavioral questions"],
           [landing.mint, "M5 20v-5m7 5V9m7 11V4", "Skill gaps"],
           [landing.black, "M4 5h16v16H4zM8 3v4m8-4v4M4 10h16m-11 5 2 2 4-4", "7-day prep plan"],
         ].map(([color, path, label]) => (

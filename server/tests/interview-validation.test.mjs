@@ -11,6 +11,7 @@ const requirement = (skill, jobQuote, extra = {}) => ({
   skill, jobQuote, example: "", priority: "required", target: "applied", evidence: [], ...extra,
 });
 const validFields = {
+  matchScore: 75, preparationPlan: [],
   resume: { valid: true, reason: "" },
   jobDescription: { valid: true, reason: "" },
   skillEvidence: { requirements: [
@@ -25,7 +26,7 @@ test("validates both documents and extracts verified gaps in one request", async
   const result = await validateInterviewInput(input, async (stage, prompt, data, schema) => {
     requests.push(stage);
     assert.deepEqual(data, { resume: input.resumeText, jobDescription: input.jobDescription });
-    assert.deepEqual(Object.keys(schema.shape), ["resume", "jobDescription", "skillEvidence"]);
+    assert.deepEqual(Object.keys(schema.shape), ["resume", "jobDescription", "skillEvidence", "matchScore", "preparationPlan"]);
     assert.match(prompt, /career switches with relevant evidence/);
     assert.match(prompt, /any profession/i);
     assert.doesNotMatch(prompt, /report only missing skills/i);
@@ -81,7 +82,7 @@ test("rejects a mismatched profession through the job description field, without
     resumeText: "LLB. Legal associate; drafted contracts.",
     jobDescription: "Software developer using React.",
   }, reply({
-    resume: validFields.resume,
+    matchScore: 0, preparationPlan: [], resume: validFields.resume,
     jobDescription: { valid: false, reason: "Choose a role related to the skills or experience in your resume." },
     skillEvidence: { requirements: [] },
   }));
@@ -89,7 +90,7 @@ test("rejects a mismatched profession through the job description field, without
 });
 test("reports an unrelated document and a vague job posting in their fields", async () => {
   const result = await validateInterviewInput(input, reply({
-    resume: { valid: false, reason: "Upload a resume." },
+    matchScore: 0, preparationPlan: [], resume: { valid: false, reason: "Upload a resume." },
     jobDescription: { valid: false, reason: "Paste the responsibilities." },
     skillEvidence: { requirements: [] },
   }));

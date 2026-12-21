@@ -276,6 +276,18 @@ function resumeMatcher(resume: string) {
   };
 }
 
+// A model can suggest an unlisted tool even without seeing the posting.
+// Check known tool names against the resume, including aliases and implications.
+export function resumeTechnologyCheck(resume: string) {
+  const present = resumeMatcher(resume);
+  const unsupported = [...technologies, "automated testing"].filter(term => !present(term));
+  return (text: string) => !unsupported.some(term => {
+    // "How did you react to feedback?" is not a reference to React.
+    if (term === "React" && !/\bReact\b/.test(text)) return false;
+    return mentions(text, term);
+  });
+}
+
 const familiarity = /\b(?:familiarity with|familiar with|awareness of|basic (?:knowledge|understanding) of)\s+/i;
 
 // Recover the entire choice even when the model quotes just one option. Only

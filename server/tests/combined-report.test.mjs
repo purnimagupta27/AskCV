@@ -5,16 +5,16 @@ import { validateInterviewInput } from "../src/services/interview-validation.ser
 import { withRateLimitRecovery } from "../src/services/completion.ts";
 
 const input = { resume: "Sample", jobDescription: "Developer" };
-const analysis = { skillGaps: [], skillAnalysis: "unspecified" };
 const rows = (kind, length) => Array.from({ length }, (_, i) => ({
   question: kind + " " + i, intention: "Reason", answer: "Example",
 }));
 const plan = (...skills) => Array.from({ length: 7 }, (_, i) => ({
   day: i + 1, focus: skills[i] ?? "Review " + (i + 1), tasks: ["Practice explaining a relevant topic"],
 }));
+const analysis = { skillGaps: [], skillAnalysis: "unspecified", matchScore: 70, preparationPlan: plan() };
 const report = (t = 10, b = 10) => ({
-  projects: [], matchScore: 70, technicalQuestions: rows("Technical", t),
-  behavioralQuestions: rows("Behavioral", b), preparationPlan: plan(),
+  projects: [], technicalQuestions: rows("Technical", t),
+  behavioralQuestions: rows("Behavioral", b),
 });
 
 test("two stages use verified hard skill gaps to generate the preparation plan", async () => {
@@ -24,19 +24,20 @@ test("two stages use verified hard skill gaps to generate the preparation plan",
   const provider = async (name, prompt, data, schema) => {
     calls.push(name);
     if (name === "input_validation") {
+      assert.match(prompt, /missing hard skills/);
       const requirements = ["JavaScript", "Docker", "AWS", "Communication"].map(skill => ({
         skill, jobQuote: skill, example: "", priority: skill === "AWS" ? "preferred" : "required",
         target: "applied", evidence: [],
       }));
       return JSON.stringify({resume: {valid:true, reason:""}, jobDescription: {valid:true, reason:""},
-        skillEvidence: {requirements}});
+        skillEvidence: {requirements}, matchScore: 70, preparationPlan: plan("Docker","AWS")});
     }
-    assert.deepEqual(data.skillGaps.map(g => [g.skill, g.priority]), [["Docker","required"],["AWS","preferred"]]);
-    assert.match(prompt, /verified skillGaps/);
+    assert.deepEqual(data, { resume: candidate.resume });
+    assert.doesNotMatch(prompt, /job description|target role|Docker|AWS/i);
     assert.match(prompt, /specific resume bullet points/i);
     assert.match(prompt, /ask what they used and why/i);
-    assert.deepEqual(Object.keys(schema.shape).sort(), ["behavioralQuestions","matchScore","preparationPlan","projects","technicalQuestions"]);
-    return JSON.stringify({...report(), preparationPlan:plan("Docker","AWS"),
+    assert.deepEqual(Object.keys(schema.shape).sort(), ["behavioralQuestions","projects","technicalQuestions"]);
+    return JSON.stringify({...report(),
       projects:[{name:"Planner", excerpts:["Built an API in Node.js."]}]});
   };
   const validated = await validateInterviewInput({resumeText:candidate.resume, jobDescription:candidate.jobDescription}, provider);
@@ -49,6 +50,54 @@ test("two stages use verified hard skill gaps to generate the preparation plan",
   assert.equal(result.preparationPlan.length,7);
   assert.equal(result.technicalQuestions.length,10);
   assert.equal(result.behavioralQuestions.length,10);
+});
+
+test("different postings produce identical resume-only requests, including full and partial retries", async () => {
+  const resume = "Pixora: Built image boards. Netflix GPT: Built movie search.";
+  const requests = [];
+  for (const skill of ["Kubernetes", "CI/CD"]) {
+    const candidate = { resume, jobDescription: "Developer with " + skill };
+    const verified = { ...analysis, skillAnalysis: "complete", preparationPlan: plan(skill),
+      skillGaps: [{ skill, priority: "required", reason: "Missing " + skill }] };
+    for (const mode of ["full", "partial"]) {
+      const calls = [];
+      const result = await generateInterviewReport(candidate, verified, async (_, prompt, data, schema) => {
+        calls.push({prompt, data, keys: Object.keys(schema.shape)});
+        if (calls.length === 1) {
+          if (mode === "full") return "{";
+          const bad = report();
+          bad.technicalQuestions[0].question = "Move Pixora to Kubernetes?";
+          bad.behavioralQuestions[0].question = "How did you teach teammates CI/CD for Netflix GPT?";
+          bad.technicalQuestions[1].answer = "I used K8s.";
+          bad.technicalQuestions[2].question = "How would you add automated testing to your projects?";
+          return JSON.stringify(bad);
+        }
+        if (mode === "full") return JSON.stringify(report());
+        return JSON.stringify({technicalQuestions:rows("Pixora boards",3), behavioralQuestions:rows("Movie search",1)});
+      });
+      assert.equal(calls.length, 2);
+      assert.deepEqual(calls[0].data, {resume});
+      if (mode === "full") assert.deepEqual(calls[1].data, {resume});
+      else assert.equal(calls[1].data.existingQuestions.length, 16);
+      assert.doesNotMatch(JSON.stringify(calls), /Kubernetes|CI\/CD|K8s|skillGaps|jobDescription|preparationPlan/i);
+      assert.doesNotMatch(JSON.stringify([result.technicalQuestions, result.behavioralQuestions]), /Kubernetes|CI\/CD|K8s/i);
+      assert.equal(result.preparationPlan[0].focus, skill);
+      assert.equal(result.skillGaps[0].skill, skill);
+      requests.push(calls);
+    }
+  }
+  assert.deepEqual(requests.slice(0,2), requests.slice(2));
+});
+
+test("technologies supported by resume evidence remain available for questions", async () => {
+  const draft = report();
+  draft.technicalQuestions[0].question = "How did you deploy Pixora on Kubernetes?";
+  draft.technicalQuestions[1].question = "How did you use JavaScript for movie search?";
+  draft.behavioralQuestions[0].question = "How did you react to feedback on Pixora?";
+  const result = await generateInterviewReport({ ...input, resume: "Deployed Pixora on K8s. Built movie search in Node.js." },
+    analysis, async () => JSON.stringify(draft));
+  assert.deepEqual(result.technicalQuestions, draft.technicalQuestions);
+  assert.deepEqual(result.behavioralQuestions, draft.behavioralQuestions);
 });
 
 test("a failed question batch retries once without recomputing skill gaps", async () => {
@@ -75,10 +124,10 @@ test("reject incomplete, extra, blank or repeated questions after one retry", as
   }
 });
 test("seven consecutive nonempty days and coverage of verified gaps are required", async () => {
-  const verified = {skillAnalysis:"complete", skillGaps:[{skill:"Docker",priority:"required",reason:"Missing Docker."}]};
+  const verified = {...analysis, skillAnalysis:"complete", skillGaps:[{skill:"Docker",priority:"required",reason:"Missing Docker."}]};
   for (const preparationPlan of [[], plan().slice(0,6), plan(), plan("Docker").map(d=>({...d,day:1})),
     plan("Docker").map(d=>({...d,tasks:[]}))]) {
-    await assert.rejects(generateInterviewReport(input, verified, async () =>
+    await assert.rejects(generateInterviewReport(input, {...verified, preparationPlan}, async () =>
       JSON.stringify({...report(),preparationPlan})), {reason:"invalid_output"});
   }
   let calls = 0;
@@ -90,20 +139,19 @@ test("seven consecutive nonempty days and coverage of verified gaps are required
 });
 test("no gaps still produces a seven-day revision and interview practice plan", async () => {
   const result = await generateInterviewReport(input, analysis, async (_,prompt,data)=>{
-    assert.deepEqual(data.skillGaps,[]);
-    assert.match(prompt,/If there are no gaps, revise existing/);
+    assert.deepEqual(data, { resume: input.resume });
     return JSON.stringify(report());
   });
   assert.equal(result.preparationPlan.length,7);
   assert.deepEqual(result.skillGaps,[]);
 });
 test("preferred skills cannot be scheduled before required skills", async () => {
-  const verified = {skillAnalysis:"complete", skillGaps:[
+  const verified = {...analysis, skillAnalysis:"complete", skillGaps:[
     {skill:"Docker",priority:"required",reason:"Missing Docker."},
     {skill:"AWS",priority:"preferred",reason:"Optional AWS."},
   ]};
   let calls=0;
-  const result=await generateInterviewReport(input,verified,async ()=>JSON.stringify({
+  const result=await generateInterviewReport(input,{...verified, preparationPlan:plan("AWS","Docker")},async ()=>JSON.stringify({
     ...report(),preparationPlan: ++calls===1 ? plan("AWS","Docker") : plan("Docker","AWS"),
   }));
   assert.equal(calls,2);
@@ -146,12 +194,12 @@ test("recover rejected extra fields locally and still validate the report", asyn
   const run=withRateLimitRecovery(async ()=>{
     calls++;
     const data=report();
-    data.preparationPlan[0].type="extra";
+    data.technicalQuestions[0].type="extra";
     throw {status:400,error:{error:{code:"json_validate_failed",failed_generation:JSON.stringify(data)}}};
   });
   const result=await generateInterviewReport(input,analysis,run);
   assert.equal(calls,1);
-  assert.deepEqual(result.preparationPlan[0],plan()[0]);
+  assert.deepEqual(result.technicalQuestions[0],report().technicalQuestions[0]);
 });
 test("rejected content with only five questions still requires a retry",async ()=>{
   let calls=0;
@@ -216,7 +264,7 @@ test("transient upstream failures get one retry, permanent errors get none", asy
 });
 
 test("repair only a missing gap without losing valid questions or projects", async () => {
-  const verified = {skillAnalysis:"complete", skillGaps:[
+  const verified = {...analysis, skillAnalysis:"complete", skillGaps:[
     {skill:"Docker", priority:"required", reason:"Missing Docker."},
     {skill:"AWS", priority:"preferred", reason:"Optional AWS."},
   ]};
@@ -225,8 +273,12 @@ test("repair only a missing gap without losing valid questions or projects", asy
   const requests = [];
   const result = await generateInterviewReport(input, verified, async (_, prompt, data, schema) => {
     requests.push(Object.keys(schema.shape));
+    if (requests.length === 1) {
+      assert.deepEqual(data, { resume: input.resume });
+      return JSON.stringify(initial);
+    }
+    assert.equal(data.jobDescription, input.jobDescription);
     assert.deepEqual(data.skillGaps.map(gap => gap.day), [1, 2]);
-    if (requests.length === 1) return JSON.stringify(initial);
     assert.match(prompt, /verbatim/);
     // Even a stray broken question section in the retry must not replace valid work.
     return JSON.stringify({ preparationPlan: plan("Docker", "AWS"), technicalQuestions: [] });
@@ -254,29 +306,29 @@ test("repair a duplicate across sections and a blank answer with two new questio
   assert.equal(calls, 2);
   assert.equal(result.technicalQuestions.length, 10);
   assert.equal(result.behavioralQuestions.length, 10);
-  assert.deepEqual(result.preparationPlan, initial.preparationPlan);
+  assert.deepEqual(result.preparationPlan, analysis.preparationPlan);
   assert.equal(result.matchScore, 70);
 });
 
 test("a shuffled but complete plan needs no retry", async () => {
   let calls = 0;
-  const result = await generateInterviewReport(input, analysis, async () => {
+  const result = await generateInterviewReport(input, {...analysis, preparationPlan:plan().reverse()}, async () => {
     calls++;
-    return JSON.stringify({...report(), preparationPlan: plan().reverse()});
+    return JSON.stringify(report());
   });
   assert.equal(calls, 1);
   assert.deepEqual(result.preparationPlan, plan());
 });
 
 test("unusable repairs return a specific detail and stop after two attempts", async () => {
-  const verified = {skillAnalysis:"complete",skillGaps:[{skill:"Docker",priority:"required",reason:"Missing Docker."}]};
+  const verified = {...analysis, skillAnalysis:"complete",skillGaps:[{skill:"Docker",priority:"required",reason:"Missing Docker."}]};
   for (const [invalid, detail] of [
-    [report(), "missing_gap"],
+    [{...report(), preparationPlan:plan()}, "missing_gap"],
     [{...report(), preparationPlan: []}, "invalid_plan"],
     [{...report(), matchScore: 150, preparationPlan:plan("Docker")}, "invalid_score"],
   ]) {
     let calls = 0;
-    await assert.rejects(generateInterviewReport(input, verified, async () => {
+    await assert.rejects(generateInterviewReport(input, {...verified, ...invalid}, async () => {
       calls++;
       return JSON.stringify(invalid);
     }), {stage:"interview_report", reason:"invalid_output", detail});

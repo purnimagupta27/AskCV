@@ -1,0 +1,44 @@
+.popup {
+  width: min(420px, calc(100% - 32px));
+  max-height: calc(100dvh - 32px);
+  padding: 0;
+  border: 0;
+  border-radius: 24px;
+  color: #111;
+  background: white;
+  box-shadow: 0 20px 80px #0002;
+  overflow-wrap: anywhere;
+  overscroll-behavior: contain;
+}
+.popup::backdrop { background: #1116; }
+html:has(.popup[open]) { overflow: hidden; }
+.content { padding: clamp(20px, 5vw, 30px); }
+.content svg { display: block; }
+.content h2 {
+  font: 700 26px/1.1 "AskCV Cursor Gothic", "DM Sans", sans-serif;
+  letter-spacing: -.035em;
+  margin: 18px 0 10px;
+}
+.content p, .content ul { margin: 0; color: #505050; line-height: 1.5; font-size: 15px; }
+.content ul { padding-left: 19px; }
+.content li + li { margin-top: 6px; }
+.actions { display: flex; flex-wrap: wrap; justify-content: flex-end; margin-top: 24px; gap: 10px; }
+.actions button {
+  border: 1px solid #ccc;
+  background: white;
+  color: #111;
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 600;
+  border-radius: 30px;
+  min-height: 44px;
+  padding: 0 18px;
+}
+.actions button:last-child { background: #111; border-color: #111; color: white; }
+.actions button:hover { background: #f3f3f3; }
+.actions button:last-child:hover { background: #353535; }
+.actions button:focus-visible { outline: 2px solid #237c59; outline-offset: 3px; }
+@media (prefers-reduced-motion: no-preference) {
+  .popup[open] { animation: appear 150ms ease-out; }
+  @keyframes appear { from { opacity: 0; transform: translateY(6px); } }
+}
