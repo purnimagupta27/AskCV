@@ -179,6 +179,34 @@ async function main() {
     await page.goto(base + "/interview");
     await page.locator("textarea").waitFor();
     assert.equal(await page.getByRole("radio").count(), 0);
+    const upload = page.getByRole("button", { name: "Upload resume" });
+    await page.getByLabel("Generate interview report").click();
+    await page.getByText("Upload your resume as a PDF.").waitFor();
+    await page.getByText("Paste the job requirements and responsibilities.").waitFor();
+    assert.equal(calls, 0);
+    const choosing = page.waitForEvent("filechooser");
+    await upload.click();
+    await (await choosing).setFiles({
+      name: "empty.pdf",
+      mimeType: "application/pdf",
+      buffer: Buffer.alloc(0),
+    });
+    await page.getByText("Choose a non-empty PDF up to 5 MB.").waitFor();
+    await page.locator("textarea").evaluate(field => {
+      const dataTransfer = new DataTransfer();
+      dataTransfer.items.add(new File(["%PDF-1.4 synthetic"], "resume-" + "long".repeat(30) + ".pdf", { type: "application/pdf" }));
+      field.dispatchEvent(new DragEvent("drop", { dataTransfer, bubbles: true }));
+    });
+    await page.getByRole("button", { name: /Replace resume/ }).waitFor();
+    assert.equal(await page.getByRole("alert").count(), 1);
+    const originalSize = page.viewportSize();
+    for (const width of [320, 390, 1440]) {
+      await page.setViewportSize({ width, height: 844 });
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `Overflow at ${width}px`);
+    }
+    await page.setViewportSize(originalSize);
+    await page.getByRole("button", { name: "Remove resume" }).click();
+    await upload.waitFor();
     await page
       .locator("input[type=file]")
       .setInputFiles({
