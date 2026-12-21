@@ -15,8 +15,12 @@ async function checkSamplePlayback(page) {
   await state(false);
   await story.evaluate(el => el.scrollIntoView({ behavior: "instant" }));
   await state(true);
+  assert.equal(await pause.innerText(), "");
+  assert.equal(await pause.locator("svg").count(), 1);
+  assert.equal(await timer.evaluate(el => el.getAnimations()[0].effect.getTiming().duration), 6000);
   await pause.click();
   await state(false);
+  assert.equal(await play.innerText(), "");
   const elapsed = await timer.evaluate(el => el.getAnimations()[0].currentTime);
   await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
   await story.evaluate(el => el.scrollIntoView({ behavior: "instant" }));
@@ -25,9 +29,10 @@ async function checkSamplePlayback(page) {
   assert.ok(await timer.evaluate(el => el.getAnimations()[0].currentTime) >= elapsed);
   const height = (await story.boundingBox()).height;
   for (const label of ["Behavioral", "Skill gaps", "Prep plan", "Technical"]) {
-    // Finish the real CSS animation without waiting ten seconds per chapter.
+    // Finish the real CSS animation without waiting for each chapter.
     await timer.evaluate(el => el.getAnimations()[0].finish());
     await story.getByRole("button", { name: label, pressed: true }).waitFor();
+    assert.doesNotMatch(await story.innerText(), /page \d+ of \d+/i);
     assert.equal((await story.boundingBox()).height, height);
   }
   await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
@@ -42,6 +47,7 @@ async function checkSamplePlayback(page) {
   await story.getByRole("button", { name: "View sample full screen" }).click();
   const viewer = page.getByRole("dialog");
   const fill = viewer.locator('[aria-current="step"] > span > span:last-child');
+  assert.equal(await fill.evaluate(el => el.getAnimations()[0].effect.getTiming().duration), 6000);
   await fill.evaluate(el => el.getAnimations()[0].finish());
   await viewer.getByText("Question 2 of 10").waitFor();
   await viewer.getByRole("button", { name: "Show answer" }).click();
@@ -68,8 +74,8 @@ async function checkSampleReport(page) {
     await viewer.getByRole("button", { name: "Show answer" }).click();
     await viewer.getByText("Suggested answer").waitFor();
     assert.ok(await viewer.evaluate(el => el.scrollWidth === el.clientWidth));
-    await viewer.getByRole("button", { name: "Use light theme" }).click();
-    await viewer.getByRole("button", { name: "Use dark theme" }).waitFor();
+    await viewer.getByRole("button", { name: "Use dark theme" }).click();
+    await viewer.getByRole("button", { name: "Use light theme" }).waitFor();
     await viewer.getByRole("button", { name: "Close report viewer" }).click();
     await page.locator("#features a").first().click();
     assert.doesNotMatch(await sample.innerText(), /2 projects|both projects|Weather app/i);
