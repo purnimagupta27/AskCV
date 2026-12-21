@@ -5,15 +5,24 @@ import { skillEvidencePrompt } from "../prompts/skill-evidence.prompt.js";
 import { compareSkills, skillEvidenceSchema } from "./skill-gaps.js";
 
 const fieldSchema = z.object({ valid: z.boolean(), reason: z.string() });
+export const preparationSchema = z.object({
+  matchScore: z.number().describe("Percentage from 0 to 100."),
+  preparationPlan: z.array(z.object({
+    day: z.number(),
+    focus: z.string(),
+    tasks: z.array(z.string()),
+  })).describe("Seven consecutive days for valid inputs, otherwise an empty list."),
+});
 const assessmentSchema = z.object({
   resume: fieldSchema,
   jobDescription: fieldSchema,
   skillEvidence: skillEvidenceSchema,
+  ...preparationSchema.shape,
 });
 
 export type InterviewInput = { resumeText: string; jobDescription: string };
 export type InputErrors = { resume?: string; jobDescription?: string };
-export type SkillAnalysis = {
+export type SkillAnalysis = z.infer<typeof preparationSchema> & {
   skillGaps: ReturnType<typeof compareSkills>["overview"];
   skillAnalysis: "complete" | "unspecified";
 };
@@ -45,7 +54,10 @@ export async function validateInterviewInput(
       return {
         valid: true,
         errors: {},
-        analysis: { skillGaps: skills.overview, skillAnalysis: skills.count ? "complete" : "unspecified" },
+        analysis: {
+          skillGaps: skills.overview, skillAnalysis: skills.count ? "complete" : "unspecified",
+          matchScore: assessment.matchScore, preparationPlan: assessment.preparationPlan,
+        },
       };
     });
 }

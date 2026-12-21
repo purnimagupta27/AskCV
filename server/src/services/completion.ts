@@ -12,6 +12,7 @@ const corrections = {
   invalid_score: "Score the resume between 0 and 100.",
   question_count: "Use exactly the requested question counts.",
   incomplete_question: "Supply a question, intention and answer for each entry.",
+  unsupported_technology: "Use only technologies supported by the resume.",
   duplicate_question: "Return distinct questions across both sections.",
   invalid_plan: "Use days 1 through 7, each with a focus and at least one task.",
   missing_gap: "Use each verified skill name verbatim in a focus or task.",
@@ -169,7 +170,7 @@ export async function batch<T>(
       if (failure.reason !== "invalid_output") throw failure;
       correction = name === "input_validation"
         ? " Retry both field assessments and skill extraction. Use exact job and resume quotes; include each explicit hard skill, even when missing."
-        : " Retry the report. Return exactly 10 distinct questions of each type and 7 ordered days with nonempty tasks. Cover every supplied gap by its exact skill name, scheduling required skills before preferred skills.";
+        : " Retry only the requested fields using the supplied data and schema.";
       if (failure.detail) correction += " " + corrections[failure.detail];
     }
   }
