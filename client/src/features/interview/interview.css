@@ -137,15 +137,3 @@
   .cv-composer { padding: 9px; }
   .cv-intro p { font-size: 15px; }
 }
-
-.cv-gap-filter {
-  width: 100%;
-  padding: 10px 12px;
-  border: 1px solid #cdd6c1;
-  border-radius: 10px;
-  background: #f5f8ee;
-  color: #33432b;
-  font: inherit;
-  cursor: pointer;
-}
-.cv-gap-filter:focus-visible { outline: 2px solid #647344; outline-offset: 3px; }

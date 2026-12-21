@@ -1,19 +1,22 @@
 # Combined interview report
 
-Upload a text-based resume PDF up to 5 MB and paste a company's job posting. An excerpt with the responsibilities and qualifications is enough. The optional self-description can personalize interview practice.
+Upload a text-based resume PDF up to 5 MB and paste a company's job posting with responsibilities or skill requirements. AskCV supports any profession. Relevant education, skills, experience or projects can justify a career change. Clearly unrelated resume and role combinations receive a field-specific validation error.
 
-POST /api/interview/generate returns one match score, 10 technical and 10 behavioral questions with answers, skill gaps and one seven-day preparation plan.
+## Request flow
 
-Project questions use the bullet points in your resume. The job description helps prioritize relevant examples. If a bullet mentions a feature without naming the technology, expect a question about what you used and why. AskCV treats links in your resume as text and does not open them.
+1. `interview.routes.ts` authenticates the user and Multer accepts the upload.
+2. `resume-input.ts` checks the required fields and PDF signature, extracts text and rejects unreadable PDFs. These checks use no AI.
+3. `interview-validation.service.ts` calls Groq once to validate resume and posting together and extract explicit hard skills and resume evidence. The corresponding prompts are `interview-validation.prompt.ts` and `skill-evidence.prompt.ts`.
+4. `skill-gaps.ts` verifies quotes, resolves aliases and directional skill relationships, deduplicates requirements and returns one list of missing hard skills. Required skills precede responsibilities and preferred skills. Soft skills and general qualifications are excluded.
+5. `ai.service.ts` uses the verified gaps in a second Groq request. The existing 10 technical and 10 behavioral question formats are retained. `interview.prompt.ts` asks for a seven-day preparation plan covering each verified gap, prioritizing required skills and using revision and mock interviews when no gaps exist.
+6. The backend verifies question counts, completeness, consecutive preparation days and gap coverage. `interview.controller.ts` saves the complete report through `interview.model.ts` and returns the API response. Incomplete analysis or malformed output retries the affected stage once. Failed reports are never saved; the client preserves both inputs for a retry.
 
-## Skill gaps
+There are two Groq calls on the normal success path. Local validation failures use zero calls; incompatible inputs typically use one. Provider recovery may add requests, within the existing bounded retry policy.
 
-AskCV shows only technical skills requested in the posting and missing from the entire resume. It skips soft skills such as communication, teamwork and problem solving. A skill mentioned only in the self-description still counts as missing. Each gap gets one sentence explaining what the job asks for and what the resume leaves out.
+Project questions use the bullet points in your resume. Links remain plain text. The report stores project names using the existing project shape, with empty per-project gap arrays. All displayed gaps are consolidated across the resume.
 
-A skill listed on the resume counts even when the posting asks for hands-on experience. The comparison checks for presence, without grading proficiency. Node.js, React and TypeScript count toward JavaScript. JavaScript alone does not imply Node.js. Django counts toward Python, and PostgreSQL toward SQL. A single match satisfies a choice of languages.
+## Skill matching
 
-The Tailor my resume button displays a coming-soon message. It leaves the uploaded document unchanged and sends no request.
+A listed hard skill counts even when the posting asks for hands-on experience. Node.js, React and TypeScript count toward JavaScript, but JavaScript alone does not imply Node.js. Django counts toward Python and PostgreSQL toward SQL. A single match satisfies a choice of languages. Legal drafting, contract review, accounting, marketing and other professional hard skills are compared using verified semantic evidence.
 
-The report opens with Full resume selected. Select a project to see only its gaps. Changing the selection uses the saved report and makes no network request. Questions and the preparation plan stay the same.
-
-If no projects are detected, the report still shows the overall analysis. If skill analysis is unavailable, the report explains that separately from finding no relevant gaps.
+The Tailor my resume button displays a coming-soon message, sends no request and leaves the PDF unchanged.

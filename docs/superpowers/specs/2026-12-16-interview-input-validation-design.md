@@ -1,14 +1,16 @@
 # Interview input validation design
 
+> Historical plan. For the current report pipeline, see [the combined report guide](../../project-reports-guide.md).
+
 ## Intent
 
 AskCV should generate interview reports only when the uploaded PDF contains a usable resume and the text fields describe a job and, when supplied, the candidate. A rejected submission should tell the user which field to correct.
 
 ## Behavior
 
-- The resume PDF and job description are required. Self-description is optional and an empty string is valid.
+- The resume PDF and job description are required.
 - The server enforces a 5 MB upload limit and verifies that the file is a PDF. It extracts text before assessing content. A PDF with no extractable text receives a resume-specific error.
-- Straightforward checks reject blank or whitespace-only required input. One structured AI validation call judges whether the extracted text looks like a resume, whether the job description describes a role, and whether a supplied self-description describes the candidate. It reports clear missing resume information without assuming everyone has paid work experience.
+- Straightforward checks reject blank or whitespace-only required input. One structured AI validation call judges whether the extracted text looks like a resume, whether the job description describes a role, and whether it is relevant to the candidate's background. It reports clear missing resume information without assuming everyone has paid work experience.
 - AI validation returns per-field decisions and short, actionable reasons. Ambiguous or thin but plausible input should pass or receive a review suggestion, rather than being rejected solely for missing conventional headings.
 - When validation rejects input, respond with HTTP 422 and field errors. Generation and database storage occur only after validation passes. An AI service failure returns a service error, not an accusation that the user's input is invalid.
 

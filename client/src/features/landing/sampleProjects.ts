@@ -42,14 +42,14 @@ export const projects = [
         "I would say the planner saves tasks in this browser on this device. Opening it on a phone will not bring the list across. I would show that limitation near the save status before someone relies on it."),
     ],
     plan: [
-      {"skill":"Trace a task","task":"Map the form to storage.","check":"Explain the path without notes."},
-      {"skill":"Test filters","task":"Delete one of two tasks with identical titles.","check":"Verify the remaining ID."},
-      {"skill":"Keyboard access","task":"Move focus after deleting a task.","check":"Finish without a mouse."},
-      {"skill":"Storage recovery","task":"Simulate a failed save.","check":"Reload after retry."},
+      {"skill":"Automated tests","task":"Write automated tests for adding and filtering tasks.","check":"Run the tests and deliberately break a filter."},
+      {"skill":"Keyboard access","task":"Navigate forms without a mouse and move focus after deleting a task.","check":"Finish without a mouse."},
+      {"skill":"Screen reader support","task":"Label city search inputs and announce validation errors.","check":"Verify the labels with a screen reader."},
+      {"skill":"API error handling","task":"Simulate a failed weather request and implement a retry.","check":"Verify the original city input survives."},
     ],
     gaps: [
-        "The job calls for automated tests, but the planner has no example of testing a task update.",
-        "Keyboard access is required, yet the project doesn't say whether users can add tasks without a mouse.",
+        "The job calls for automated tests, but the resume doesn't mention automated testing.",
+        "Keyboard access is required, yet the resume doesn't describe keyboard-accessible forms.",
     ],
   },
   {
@@ -90,13 +90,14 @@ export const projects = [
         "I would make the city suggestions easier to use with a keyboard. I would start by testing the current flow without a mouse, then add arrow-key navigation and verify that Enter selects the highlighted city."),
     ],
     plan: [
-      {"skill":"Trace a search","task":"Map input to forecast.","check":"Explain every loading state."},
-      {"skill":"Race conditions","task":"Delay a response before searching again.","check":"The latest city wins."},
-      {"skill":"Recover from errors","task":"Retry a failed request.","check":"The city input survives."},
+      {"skill":"TypeScript (preferred)","task":"Convert the forecast data model to TypeScript and handle missing fields.","check":"Verify invalid data types are caught."},
+      {"skill":"Review missing skills","task":"Combine the new tests, accessibility changes and API error handling in a practice project.","check":"Explain each change and why it matters."},
+      {"skill":"Mock interview","task":"Explain your projects and answer questions about the new skills.","check":"Review answers that need more detail."},
     ],
     gaps: [
-        "The job asks for reliable API requests, but this project doesn't explain how it handles failed searches.",
-        "Accessible forms are required, yet the search example doesn't mention screen reader support.",
+        "The role requires API error handling, which the resume doesn't mention.",
+        "Accessible forms are required, yet the resume doesn't mention screen reader support.",
+        "TypeScript is preferred, but the resume only mentions React.",
     ],
   },
 ];
