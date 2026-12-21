@@ -6,21 +6,10 @@ import { useAppSelector } from "../../utils/auth-store";
 import { SignOutButton } from "../auth/components/SignOutButton";
 import "./interview.css";
 
-type Question = { question: string; intention: string; answer: string };
-type SkillAnalysis = "partial" | "complete" | "unavailable" | "unspecified";
-type SkillGap = { skill: string; reason: string };
-type Practice = {
-  technicalQuestions: Question[];
-  behavioralQuestions: Question[];
-  skillGaps: SkillGap[];
-  preparationPlan: { day: number; focus: string; tasks: string[] }[];
-};
+import { ReportStory } from "./ReportStory";
+import { gapNotice, type Question, type ReportContent, type SkillAnalysis, type SkillGap } from "./report";
 
-type Report = Practice & {
-  skillAnalysis: SkillAnalysis;
-  id: string;
-  matchScore: number;
-};
+type Report = ReportContent & { id: string; skillAnalysis: SkillAnalysis };
 
 export function InterviewLayout() {
   const { user, status } = useAppSelector((state) => state.auth);
@@ -210,6 +199,7 @@ function Questions({ title, items }: { title: string; items: Question[] }) {
 }
 
 export function InterviewResult() {
+  const [showStory, setShowStory] = useState(true);
   const { user } = useAppSelector((state) => state.auth);
   const state = useLocation().state as { report?: Report; owner?: string } | null;
   const report = state?.owner === user?.id ? state?.report : undefined;
@@ -224,8 +214,10 @@ export function InterviewResult() {
 
   return (
     <main className="cv-shell cv-results">
+      {showStory && <ReportStory report={report} onClose={() => setShowStory(false)} />}
       <header className="cv-result-heading">
         <h1>Your interview <em>report.</em></h1>
+        <button className="cv-button" onClick={() => setShowStory(true)}>View full screen</button>
         <Link className="cv-button" to="/interview">New report</Link>
       </header>
       <section className="cv-card cv-score">
@@ -239,14 +231,13 @@ export function InterviewResult() {
 }
 
 function SkillGaps({ gaps, analysis }: { gaps: SkillGap[]; analysis: SkillAnalysis }) {
-  if (analysis === "unavailable") return <p className="cv-muted">We couldn't check your skills. Please try again.</p>;
-  if (analysis === "unspecified") return <p className="cv-muted">We couldn't identify any specific hard skills in this posting.</p>;
-  if (!gaps.length) return <p className="cv-muted">{analysis === "partial"
-    ? "No missing hard skills found in the requirements we could verify."
-    : "No missing hard skills found."}</p>;
+  const notice = gapNotice(analysis, gaps.length);
+  if (!gaps.length || analysis === "unavailable" || analysis === "unspecified") {
+    return <p className="cv-muted">{notice}</p>;
+  }
   return (
     <>
-      {analysis === "partial" && <p className="cv-muted">Some details couldn't be verified. These gaps may be incomplete.</p>}
+      {notice && <p className="cv-muted">{notice}</p>}
       <ul className="cv-gaps">
         {gaps.map(({ skill, reason }) => {
           const start = reason.indexOf(skill);
@@ -265,6 +256,8 @@ function PracticeSections({ report }: { report: Report }) {
   const [showTailorNote, setShowTailorNote] = useState(false);
   return (
     <>
+      <Questions title="Technical questions" items={report.technicalQuestions} />
+      <Questions title="Behavioral questions" items={report.behavioralQuestions} />
       <section className="cv-card">
         <h2>Missing hard skills</h2>
         <div aria-live="polite">
@@ -290,8 +283,6 @@ function PracticeSections({ report }: { report: Report }) {
           </details>
         ))}
       </section>
-      <Questions title="Technical questions" items={report.technicalQuestions} />
-      <Questions title="Behavioral questions" items={report.behavioralQuestions} />
     </>
   );
 }
