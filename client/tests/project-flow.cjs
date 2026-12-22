@@ -100,12 +100,15 @@ async function checkSampleReport(page) {
   const report = sample.getByRole("article");
   const chapters = sample.getByRole("group", { name: "Report chapters" });
   const labels = ["Technical", "Behavioral", "Skill gaps", "Prep plan"];
+  const palette = buttons => buttons.evaluateAll(els => els.map(el => getComputedStyle(el).backgroundColor));
   for (const width of [1360, 375]) {
     await page.setViewportSize({ width, height: 844 });
     await page.goto(base);
     await page.getByRole("button", { name: "View sample report" }).click();
     const viewer = page.getByRole("dialog");
     await viewer.getByRole("heading", { name: "10 technical questions" }).waitFor();
+    const colors = await palette(page.locator("#features a"));
+    assert.deepEqual(await palette(viewer.getByRole("group", { name: "Report chapters" }).getByRole("button")), colors);
     assert.equal(await viewer.getByText(/Question \d+ of \d+/).count(), 0);
     assert.equal(await viewer.locator("details").count(), 10);
     assert.equal(await viewer.getByRole("button", { name: "Pause report" }).count(), 0);
@@ -121,7 +124,10 @@ async function checkSampleReport(page) {
     assert.equal(await sample.getByRole("meter").getAttribute("value"), "82");
     assert.ok(await sample.getByRole("button", { name: "Back" }).isDisabled());
     for (const [index, label] of labels.entries()) {
-      await chapters.getByRole("button", { name: label, pressed: true }).waitFor();
+      const selected = chapters.getByRole("button", { name: label, pressed: true });
+      await selected.waitFor();
+      assert.deepEqual(await palette(chapters.getByRole("button")), colors);
+      assert.notEqual(await selected.evaluate(el => getComputedStyle(el).boxShadow), "none");
       assert.ok(await sample.evaluate(el => el.scrollWidth <= el.clientWidth));
       const rows = report.locator("details");
       if (index === 2) {
