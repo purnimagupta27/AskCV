@@ -11,7 +11,7 @@ const requirement = (skill, jobQuote, extra = {}) => ({
   skill, jobQuote, example: "", priority: "required", target: "applied", evidence: [], ...extra,
 });
 const validFields = {
-  matchScore: 75, preparationPlan: [],
+  matchScore: 75,
   resume: { valid: true, reason: "" },
   jobDescription: { valid: true, reason: "" },
   skillEvidence: { requirements: [
@@ -26,7 +26,7 @@ test("validates both documents and extracts verified gaps in one request", async
   const result = await validateInterviewInput(input, async (stage, prompt, data, schema) => {
     requests.push(stage);
     assert.deepEqual(data, { resume: input.resumeText, jobDescription: input.jobDescription });
-    assert.deepEqual(Object.keys(schema.shape), ["resume", "jobDescription", "skillEvidence", "matchScore", "preparationPlan"]);
+    assert.deepEqual(Object.keys(schema.shape), ["resume", "jobDescription", "skillEvidence", "matchScore"]);
     assert.match(prompt, /career switches with relevant evidence/);
     assert.match(prompt, /any profession/i);
     assert.doesNotMatch(prompt, /report only missing skills/i);
@@ -62,17 +62,20 @@ test("a paraphrased resume quote cannot block a skill independently matched in t
   assert.deepEqual(result.analysis.skillGaps.map(g=>g.skill),["Docker"]);
 });
 
-test("unverified claims still fail, with a specific safe reason after one retry", async () => {
+test("unverified claims are excluded after one retry and local coverage is labeled partial", async () => {
   for (const [row, detail] of [
     [requirement("React", "unrelated company text"), "job_quote_mismatch"],
     [requirement("Java", "JavaScript"), "skill_name_mismatch"],
     [requirement("TypeScript", "TypeScript", {evidence:[{level:"applied",quote:"Invented private text"}]}), "resume_quote_mismatch"],
   ]) {
     let calls = 0;
-    await assert.rejects(validateInterviewInput({...input,jobDescription:input.jobDescription + " JavaScript."}, async () => {
+    const result = await validateInterviewInput({...input,jobDescription:input.jobDescription + " JavaScript."}, async () => {
       calls++;
       return JSON.stringify({...validFields,skillEvidence:{requirements:[row]}});
-    }), {stage:"input_validation",reason:"invalid_output",detail});
+    });
+    assert.equal(result.analysis.skillAnalysis,"partial",detail);
+    assert.deepEqual(result.analysis.skillGaps.map(g=>g.skill),["TypeScript"]);
+    assert.doesNotMatch(JSON.stringify(result),/unrelated company|Invented private/);
     assert.equal(calls,2);
   }
 });
@@ -82,7 +85,7 @@ test("rejects a mismatched profession through the job description field, without
     resumeText: "LLB. Legal associate; drafted contracts.",
     jobDescription: "Software developer using React.",
   }, reply({
-    matchScore: 0, preparationPlan: [], resume: validFields.resume,
+    matchScore: 0, resume: validFields.resume,
     jobDescription: { valid: false, reason: "Choose a role related to the skills or experience in your resume." },
     skillEvidence: { requirements: [] },
   }));
@@ -90,7 +93,7 @@ test("rejects a mismatched profession through the job description field, without
 });
 test("reports an unrelated document and a vague job posting in their fields", async () => {
   const result = await validateInterviewInput(input, reply({
-    matchScore: 0, preparationPlan: [], resume: { valid: false, reason: "Upload a resume." },
+    matchScore: 0, resume: { valid: false, reason: "Upload a resume." },
     jobDescription: { valid: false, reason: "Paste the responsibilities." },
     skillEvidence: { requirements: [] },
   }));
@@ -126,10 +129,12 @@ test("only the extraction stage is retried for partial or invalid evidence", asy
   assert.equal(attempts, 2);
   assert.equal(result.valid, true);
   attempts = 0;
-  await assert.rejects(validateInterviewInput(input, async () => {
+  const partial = await validateInterviewInput(input, async () => {
     attempts++;
     return JSON.stringify(bad);
-  }), {stage: "input_validation", reason: "invalid_output"});
+  });
+  assert.equal(partial.analysis.skillAnalysis,"partial");
+  assert.deepEqual(partial.analysis.skillGaps.map(g=>g.skill),["TypeScript"]);
   assert.equal(attempts, 2);
 });
 

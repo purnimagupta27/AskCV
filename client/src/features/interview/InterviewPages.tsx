@@ -1,22 +1,23 @@
 import landing from "../landing/LandingPage.module.css";
-import { useRef, useState, type FormEvent } from "react";
-import { Link, Navigate, Outlet, useLocation, useMatch, useNavigate } from "react-router";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { Link, Navigate, Outlet, useLocation, useMatch, useNavigate, useParams } from "react-router";
 import { API_URL, authClient } from "../../lib/auth-client";
 import { ErrorDialog } from "../../components/ErrorDialog";
 import { useAppSelector } from "../../utils/auth-store";
-import { SignOutButton } from "../auth/components/SignOutButton";
+import { ProfileMenu } from "../auth/components/ProfileMenu";
 import "./interview.css";
 
 import { ReportStory } from "./ReportStory";
-import { gapNotice, type Question, type ReportContent, type SkillAnalysis, type SkillGap } from "./report";
+import { reportsApi, roleFromPosting, type Report } from "./reports";
+import { ReportDialog } from "./ReportDialog";
 
-type Report = ReportContent & { id: string; skillAnalysis: SkillAnalysis };
 type InputError = { messages: string[]; field?: "job" | "resume"; retryable?: boolean };
 
 export function InterviewLayout() {
   const { user, status } = useAppSelector((state) => state.auth);
   const { refetch } = authClient.useSession();
   const preparing = useMatch("/interview");
+  const library = useMatch("/interview/reports");
   const navigate = useNavigate();
 
   if (status === "loading") return <main className="cv-shell" role="status">Checking your session.</main>;
@@ -27,25 +28,20 @@ export function InterviewLayout() {
       retry={{ label: "Retry connection", run: () => void refetch() }} />
   );
   if (!user) return <Navigate to="/" replace />;
-  if (preparing) return (
+  if (preparing || library) return (
     <div className={landing.page + " cv-prepare"}>
       <header className={landing.bar}>
-        <div className={landing.identity}><Link to="/">AskCV.</Link></div>
-        <nav aria-label="Main"><SignOutButton className={landing.outline} /></nav>
+        <div className={landing.identity}><Link to="/interview">AskCV.</Link></div>
+        <nav aria-label="Main">
+          {library ? <Link to="/interview">New report</Link> : <Link to="/interview/reports">My Reports</Link>}
+          <ProfileMenu key={user.id} user={user} />
+        </nav>
       </header>
       <Outlet />
     </div>
   );
 
-  return (
-    <>
-      <header className="cv-nav">
-        <Link className="brand" to="/interview">AskCV<span className="heading-dot">.</span></Link>
-        <SignOutButton className="cv-signout" />
-      </header>
-      <Outlet />
-    </>
-  );
+  return <Outlet />;
 }
 
 export function InterviewInput() {
@@ -123,7 +119,7 @@ export function InterviewInput() {
         return;
       }
       const report: Report = await response.json();
-      navigate("/interview/result", { state: { report, owner: user?.id } });
+      navigate("/interview/result", { state: { report, owner: user?.id, role: roleFromPosting(job) } });
     } catch {
       setError({ messages: ["We couldn't connect to AskCV. Check your connection and try again."], retryable: true });
     } finally {
@@ -229,26 +225,15 @@ export function InterviewInput() {
   );
 }
 
-function Questions({ title, items }: { title: string; items: Question[] }) {
-  return (
-    <section className="cv-card">
-      <h2>{title}</h2>
-      {items.length === 0 && <p className="cv-muted">No questions were generated.</p>}
-      {items.map((item, index) => (
-        <details key={index}>
-          <summary>{item.question}</summary>
-          <p><strong>What it tests</strong> {item.intention}</p>
-          <p><strong>Suggested answer</strong> {item.answer}</p>
-        </details>
-      ))}
-    </section>
-  );
-}
-
 export function InterviewResult() {
-  const [showStory, setShowStory] = useState(true);
   const { user } = useAppSelector((state) => state.auth);
-  const state = useLocation().state as { report?: Report; owner?: string } | null;
+  const { id } = useParams();
+  const location = useLocation();
+  // Saving replaces this history entry with just the ID. Keep the active story
+  // mounted until the user leaves, then read the latest data on return.
+  const [state] = useState(location.state as { report?: Report; owner?: string; role?: string; savedId?: string } | null);
+  const storedId = id ?? state?.savedId;
+  if (storedId) return <StoredReport key={user?.id + ":" + storedId} id={storedId} />;
   const report = state?.owner === user?.id ? state?.report : undefined;
 
   if (!report) return (
@@ -259,77 +244,42 @@ export function InterviewResult() {
     </main>
   );
 
-  return (
-    <main className="cv-shell cv-results">
-      {showStory && <ReportStory report={report} onClose={() => setShowStory(false)} />}
-      <header className="cv-result-heading">
-        <h1>Your interview <em>report.</em></h1>
-        <button className="cv-button" onClick={() => setShowStory(true)}>View full screen</button>
-        <Link className="cv-button" to="/interview">New report</Link>
-      </header>
-      <section className="cv-card cv-score">
-        <h2>Resume match</h2>
-        <p><strong>{report.matchScore}</strong> / 100</p>
-        <meter aria-label="Resume match score" min={0} max={100} value={report.matchScore} />
-      </section>
-      <PracticeSections key={report.id} report={report} />
-    </main>
-  );
+  return <ReportView key={report.id} initial={{ ...report, targetRole: state?.role }} fresh />;
 }
 
-function SkillGaps({ gaps, analysis }: { gaps: SkillGap[]; analysis: SkillAnalysis }) {
-  const notice = gapNotice(analysis, gaps.length);
-  if (!gaps.length || analysis === "unavailable" || analysis === "unspecified") {
-    return <p className="cv-muted">{notice}</p>;
-  }
-  return (
-    <>
-      {notice && <p className="cv-muted">{notice}</p>}
-      <ul className="cv-gaps">
-        {gaps.map(({ skill, reason }) => {
-          const start = reason.indexOf(skill);
-          return (
-            <li className="cv-gap" key={skill}>
-              {start < 0 ? reason : <>{reason.slice(0, start)}<strong>{skill}</strong>{reason.slice(start + skill.length)}</>}
-            </li>
-          );
-        })}
-      </ul>
-    </>
-  );
+function StoredReport({ id }: { id: string }) {
+  const [report, setReport] = useState<Report>();
+  const [error, setError] = useState("");
+  const [attempt, setAttempt] = useState(0);
+  const navigate = useNavigate();
+  useEffect(() => {
+    const controller = new AbortController();
+    reportsApi<Report>("/" + encodeURIComponent(id), { signal: controller.signal })
+      .then(data => { if (!controller.signal.aborted) setReport(data); })
+      .catch(e => { if (!controller.signal.aborted) setError(e.message); });
+    return () => controller.abort();
+  }, [id, attempt]);
+  if (error) return <ErrorDialog title="Couldn’t open report" messages={[error]}
+    onDismiss={() => navigate("/interview/reports", { replace: true })} dismissLabel="My Reports"
+    retry={{ label: "Try again", run: () => { setError(""); setAttempt(attempt + 1); } }} />;
+  return report ? <ReportView initial={report} /> : <main className="cv-shell" role="status">Loading report…</main>;
 }
 
-function PracticeSections({ report }: { report: Report }) {
-  const [showTailorNote, setShowTailorNote] = useState(false);
+function ReportView({ initial, fresh = false }: { initial: Report; fresh?: boolean }) {
+  const [report, setReport] = useState(initial);
+  const [saving, setSaving] = useState(false);
+  const navigate = useNavigate();
+  const bookmark = { saved: !!report.isSaved, open: () => setSaving(true) };
   return (
     <>
-      <Questions title="Technical questions" items={report.technicalQuestions} />
-      <Questions title="Behavioral questions" items={report.behavioralQuestions} />
-      <section className="cv-card">
-        <h2>Missing hard skills</h2>
-        <div aria-live="polite">
-          <SkillGaps gaps={report.skillGaps} analysis={report.skillAnalysis} />
-        </div>
-        <div className="cv-tailor">
-          <button type="button" className="cv-button" aria-expanded={showTailorNote}
-            aria-controls="tailor-note" onClick={() => setShowTailorNote(open => !open)}>
-            Tailor my resume
-          </button>
-          <p id="tailor-note" className="cv-muted" hidden={!showTailorNote}>
-            Resume tailoring is coming soon. Your uploaded resume is unchanged.
-          </p>
-        </div>
-      </section>
-      <section className="cv-card">
-        <h2>Preparation plan</h2>
-        {report.preparationPlan.length === 0 && <p className="cv-muted">No preparation steps were generated.</p>}
-        {report.preparationPlan.map(({ day, focus, tasks }, index) => (
-          <details key={index}>
-            <summary>Day {day} � {focus}</summary>
-            <ul>{tasks.map((task, taskIndex) => <li key={taskIndex}>{task}</li>)}</ul>
-          </details>
-        ))}
-      </section>
+      <ReportStory report={report} bookmark={bookmark}
+        onClose={() => navigate(fresh ? "/interview" : "/interview/reports", { replace: true })} />
+      {saving && <ReportDialog report={report} onCancel={() => setSaving(false)}
+        onDone={info => {
+          setSaving(false);
+          setReport({ ...report, ...info, matchScore: report.matchScore });
+          if (fresh) navigate("/interview/result", { replace: true, state: { savedId: report.id } });
+        }} />}
     </>
   );
 }

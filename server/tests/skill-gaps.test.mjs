@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { compareSkills, scoreSkills } from "../src/services/skill-gaps.ts";
+import { compareSkills, resumeTechnologyCheck, scoreSkills } from "../src/services/skill-gaps.ts";
 import { InterviewReport } from "../src/models/interview.model.ts";
 
 const input = {
@@ -13,6 +13,36 @@ const requirement = (skill, extra = {}) => ({
 });
 const evidence = (quote, level) => ({ quote, level });
 const assess = (...requirements) => scoreSkills({ requirements }, input);
+
+test("Express spellings match in both directions across extraction, local checks and questions", () => {
+  for (const name of ["Express", "express", "Express.js", "ExpressJS", "Express JS"]) {
+    const resume = "Built REST APIs using " + name + ".";
+    const supported = resumeTechnologyCheck(resume);
+    for (const skill of ["Express", "Express.js", "ExpressJS", "Express JS"]) {
+      const jobDescription = "Required: " + skill;
+      for (const requirements of [[], [requirement("Express.js", { jobQuote: "Express.js" })]]) {
+        const result = compareSkills({requirements}, {resume, jobDescription});
+        assert.equal(result.count, 1, name + " vs " + skill);
+        assert.deepEqual(result.overview, []);
+      }
+      assert.ok(supported("How did you use " + skill + " middleware?"));
+    }
+    assert.ok(supported("How did you use Node.js and JavaScript?"));
+  }
+});
+
+test("plain Express matches only the framework and preserves genuine missing gaps", () => {
+  assert.ok(resumeTechnologyCheck("Migrated the API to Express.")("How did you use Express.js?"));
+  for (const resume of ["Can express ideas clearly.", "American Express", "SQL Server Express",
+    "Skills: Node.js", "Learning Express", "Expressive design", "No Express experience"]) {
+    const {overview} = compareSkills({requirements:[]}, {resume,jobDescription:"Express.js required."});
+    assert.deepEqual(overview.map(g=>g.skill), ["Express.js"], resume);
+  }
+  assert.equal(compareSkills({requirements:[]}, {resume:"Writer",jobDescription:"Express ideas clearly."}).count,0);
+  const result = compareSkills({requirements:[]}, {resume:"Skills: Python",jobDescription:"Express required."});
+  assert.deepEqual(result.overview.map(g=>g.skill), ["Express"]);
+  assert.equal(resumeTechnologyCheck("Skills: Node.js")("How did you use Express?"), false);
+});
 
 const language = "Familiarity with at least one language: Java, Python, JavaScript, or C#";
 const fresher = `🚀 We're Hiring: Software Developer (Freshers Welcome!)

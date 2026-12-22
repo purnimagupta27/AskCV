@@ -10,9 +10,7 @@ const input = { resumeText: resume, jobDescription };
 const valid = { valid: true, reason: "" };
 const assessment = {
   resume: valid, jobDescription: valid, skillEvidence: { requirements: [] }, matchScore: 80,
-  preparationPlan: Array.from({ length: 7 }, (_, i) => ({
-    day: i + 1, focus: "Review", tasks: ["Explain the task board"],
-  })),
+
 };
 const questions = kind => Array.from({ length: 10 }, (_, i) => ({
   question: kind + " " + i, intention: "Explain decisions", answer: "Talk about the task board.",
@@ -42,7 +40,9 @@ test("Groq handles both stages with strict JSON and only sends the JD for assess
   const report = await generate(createGroqCompletion(credentials));
   assert.deepEqual(report.technicalQuestions, draft.technicalQuestions);
   assert.deepEqual(report.behavioralQuestions, draft.behavioralQuestions);
-  assert.deepEqual(report.preparationPlan, assessment.preparationPlan);
+  assert.equal(report.preparationPlan.length, 7);
+  assert.match(report.preparationPlan[0].tasks[0], /How 0/);
+  assert.match(report.preparationPlan[6].focus, /mock interview/i);
   assert.deepEqual(calls.map(({ body }) => body.model), ["openai/gpt-oss-20b", "openai/gpt-oss-120b"]);
   assert.deepEqual(calls.map(({ body }) => body.response_format.json_schema.name),
     ["input_validation", "interview_report"]);
@@ -100,4 +100,130 @@ test("truncated question output splits into two resume-based Groq requests", asy
   assert.deepEqual(report.technicalQuestions, draft.technicalQuestions);
   assert.deepEqual(calls.slice(1).map(({ body }) => body.model), Array(3).fill("legacy-report"));
   for (const { body } of calls.slice(1)) assert.ok(!body.messages[1].content.includes(jobDescription));
+});
+
+const rejected = failed_generation => Response.json({
+  error: { code: "json_validate_failed", message: "SECRET", failed_generation },
+}, { status: 400 });
+
+test("an unreadable rejected assessment retries in JSON mode with local validation", async t => {
+  const calls = captureRequests(t, rejected("{"), reply(assessment), reply(draft));
+  const report = await generate(createGroqCompletion(credentials));
+  assert.deepEqual(report.technicalQuestions, draft.technicalQuestions);
+  assert.deepEqual(calls.map(c => c.body.response_format.type), ["json_schema", "json_object", "json_schema"]);
+  assert.equal(calls[1].body.messages[1].content, calls[0].body.messages[1].content);
+  assert.match(calls[1].body.messages[0].content, /"properties"/);
+  assert.doesNotMatch(JSON.stringify(calls), /SECRET/);
+});
+
+test("truncated assessment uses compact compatibility and score, then only verified gaps", async t => {
+  const calls = captureRequests(t, reply(null, "length"),
+    reply({resume:valid, jobDescription:valid, matchScore:80}), reply(draft));
+  const report = await generate(createGroqCompletion(credentials));
+  assert.equal(report.matchScore, 80);
+  assert.equal(report.skillAnalysis, "unavailable");
+  assert.equal(report.preparationPlan.length, 7);
+  assert.deepEqual(calls[1].body.response_format.json_schema.schema.required, ["resume","jobDescription","matchScore"]);
+  assert.equal(calls.length, 3);
+});
+
+test("a rejected assessment with no score requests a score without inventing one", async t => {
+  const calls = captureRequests(t, rejected({ ...assessment, matchScore: null }), reply({ matchScore: 72 }), reply(draft));
+  const report = await generate(createGroqCompletion(credentials));
+  assert.equal(report.matchScore, 72);
+  assert.deepEqual(calls[1].body.response_format.json_schema.schema.required, ["matchScore"]);
+});
+
+test("after schema rejection and an incomplete retry, check compatibility and mark local gaps partial", async t => {
+  const preparationPlan = Array.from({length:7}, (_,i)=>({day:i+1, focus:i ? "Review" : "Docker", tasks:["Practice"]}));
+  const calls = captureRequests(t, rejected(), reply({ resume: "true" }),
+    reply({ resume: valid, jobDescription: valid, matchScore:72 }), reply({...draft, preparationPlan}));
+  const run = createGroqCompletion(credentials);
+  const resume = "Built a task board using React.";
+  const jobDescription = "React and Docker required.";
+  const result = await validateInterviewInput({ resumeText: resume, jobDescription }, run);
+  assert.equal(result.valid, true);
+  const report = await generateInterviewReport({ resume, jobDescription }, result.analysis, run);
+  assert.equal(report.skillAnalysis, "partial");
+  assert.deepEqual(report.skillGaps.map(g => g.skill), ["Docker"]);
+  assert.equal(report.matchScore, 72);
+  assert.deepEqual(report.preparationPlan, preparationPlan);
+  assert.deepEqual(calls[2].body.response_format.json_schema.schema.required, ["resume", "jobDescription", "matchScore"]);
+  assert.equal(calls.length, 4);
+});
+
+test("a real mismatch survives a provider rejection even without a plan", async t => {
+  const calls = captureRequests(t, rejected({ resume: valid, jobDescription: { valid: false, reason: "Unrelated role" } }));
+  const result = await validateInterviewInput(input, createGroqCompletion(credentials));
+  assert.deepEqual(result, { valid: false, errors: { jobDescription: "Unrelated role" } });
+  assert.equal(calls.length, 1);
+});
+
+test("repeated provider failures never assume compatibility", async t => {
+  const calls = captureRequests(t, rejected(), rejected(), rejected());
+  await assert.rejects(generate(createGroqCompletion(credentials)), { detail: "provider_schema_rejection" });
+  assert.equal(calls.length, 3);
+});
+
+test("validated decisions survive broken evidence without an extra compatibility request", async t => {
+  const calls = captureRequests(t, rejected({ ...assessment, skillEvidence: { requirements: "wrong" } }),
+    rejected(), reply(draft));
+  const report = await generate(createGroqCompletion(credentials));
+  assert.equal(report.skillAnalysis, "unavailable");
+  assert.deepEqual(report.skillGaps, []);
+  assert.equal(report.matchScore, 80);
+  assert.deepEqual(report.technicalQuestions, draft.technicalQuestions);
+  assert.equal(calls.length, 3);
+});
+
+const docker = {
+  ...assessment,
+  skillEvidence: { requirements: [{
+    skill:"Docker", jobQuote:"Docker required.", priority:"required", target:"applied", evidence:[], example:"",
+  }] },
+};
+async function generateDockerReport() {
+  const run = createGroqCompletion(credentials);
+  const jobDescription = "Manage a task board. Docker required.";
+  const result = await validateInterviewInput({resumeText:resume, jobDescription}, run);
+  assert.equal(result.valid, true);
+  return generateInterviewReport({resume,jobDescription}, result.analysis, run);
+}
+
+test("a rejected plan keeps the questions and repairs only the plan without the JD", async t => {
+  const plan = Array.from({length:7}, (_,i)=>({day:i+1, focus:i ? "Review" : "Docker", tasks:["Practice"]}));
+  const calls = captureRequests(t, reply(docker), rejected({...draft, preparationPlan:"bad"}), reply({preparationPlan:plan}));
+  const report = await generateDockerReport();
+  assert.deepEqual(report.preparationPlan, plan);
+  assert.deepEqual(report.technicalQuestions, draft.technicalQuestions);
+  assert.equal(calls.length, 3);
+  assert.deepEqual(calls[2].body.response_format.json_schema.schema.required, ["preparationPlan"]);
+  for (const {body} of calls.slice(1)) {
+    assert.deepEqual(JSON.parse(body.messages[1].content), {resume, skillGaps:[{skill:"Docker", priority:"required", day:1}]});
+  }
+});
+
+test("truncated combined output splits questions, then a failed plan uses local gap practice", async t => {
+  const calls = captureRequests(t, reply(docker), reply(null,"length"),
+    reply({projects:[],technicalQuestions:draft.technicalQuestions}),
+    reply({behavioralQuestions:draft.behavioralQuestions}), reply(null,"length"));
+  const report = await generateDockerReport();
+  assert.deepEqual(report.technicalQuestions, draft.technicalQuestions);
+  assert.deepEqual(report.behavioralQuestions, draft.behavioralQuestions);
+  assert.equal(report.preparationPlan[0].focus, "Docker");
+  assert.equal(report.preparationPlan.length, 7);
+  assert.deepEqual(calls.map(c => c.body.response_format.json_schema.schema.required), [
+    ["resume","jobDescription","skillEvidence","matchScore"],
+    ["technicalQuestions","behavioralQuestions","projects","preparationPlan"],
+    ["technicalQuestions","projects"], ["behavioralQuestions"], ["preparationPlan"],
+  ]);
+  for (const {body} of calls.slice(2,4)) assert.doesNotMatch(body.messages[1].content, /Docker|jobDescription/);
+});
+
+test("truncated validation still rejects a genuine mismatch", async t => {
+  const calls = captureRequests(t, reply(null,"length"),
+    reply({resume:valid, jobDescription:{valid:false,reason:"Unrelated role"},matchScore:0}));
+  const result = await validateInterviewInput(input, createGroqCompletion(credentials));
+  assert.deepEqual(result, {valid:false,errors:{jobDescription:"Unrelated role"}});
+  assert.equal(calls.length,2);
 });

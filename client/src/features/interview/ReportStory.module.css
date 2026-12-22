@@ -64,6 +64,21 @@
   padding: 0;
 }
 .tools button:hover { color: var(--accent); }
+.tools .save {
+  display: inline-flex;
+  flex: none;
+  gap: 7px;
+  width: auto;
+  padding: 0 16px;
+  margin-right: 8px;
+  border-radius: 99px;
+  background: var(--ink);
+  color: var(--paper);
+  font: 600 14px "DM Sans", sans-serif;
+}
+.tools .save svg { width: 17px; }
+.tools .save:enabled:hover { background: var(--accent); color: var(--paper); }
+.tools .save:disabled { cursor: default; color: var(--accent); background: var(--pill); border: 1px solid var(--line); }
 .layout [role=group] {
   gap: clamp(8px, 1vw, 16px);
   margin-bottom: clamp(32px, 5dvh, 48px);
@@ -108,9 +123,17 @@
   .tools { flex-wrap: wrap; margin-bottom: 24px; }
   .tools > div { order: -1; flex-basis: 100%; margin: 0 0 6px; }
   .tools > span { margin-right: auto; font-size: 13px; }
+  .tools .save { padding: 0 12px; margin-right: 0; gap: 4px; font-size: 13px; }
+  .longLabel { display: none; }
   .viewer .layout [role=group] { margin-bottom: 26px; }
   .layout [role=group] button { font-size: 13px; min-height: 40px; }
   .viewer .layout footer { padding-top: 12px; margin-top: 12px; }
+}
+@media (max-width: 390px) {
+  .tools:has(.save) > span { max-width: 94px; }
+  .tools:has(.save) > span b { display: block; }
+  .tools:has(.save) button:not(.save) { width: 36px; }
+  .tools .save svg { display: none; }
 }
 @media (max-height: 540px) {
   .viewer .layout { padding-block: 5px; }

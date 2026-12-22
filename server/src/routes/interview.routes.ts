@@ -4,6 +4,7 @@ import {requireAuth } from "../middlewares/requireAuth.js";
 import type { Auth } from "../types/auth.js";
 import { upload } from "../middlewares/multer.middleware.js";
 import { generateInterviewController } from "../controllers/interview.controller.js";
+import { reportsRouter } from "./reports.routes.js";
 
 export function createInterviewRouter(auth: Auth): Router {
   const router = Router();
@@ -23,6 +24,7 @@ export function createInterviewRouter(auth: Auth): Router {
   };
 
   router.post("/generate", requireAuth(auth), upload.single("resume"), generateInterviewController);
+  router.use("/reports", requireAuth(auth), reportsRouter);
   router.use(uploadError);
 
   return router;

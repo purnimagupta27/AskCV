@@ -32,4 +32,4 @@ For each distinct hard skill:
   e.g. "tracking down the cause of a failed request" for debugging. Give distinct examples for distinct
   gaps. No new tools, employers, personal data or made-up claims. Use "" for met requirements.
 Compare the full resume once. Do not attribute gaps to individual projects.
-Keep practice tasks in the preparation plan. Keep quotes under 500 characters and skill names under 100. No personal data.`;
+Keep quotes under 500 characters and skill names under 100. No personal data.`;

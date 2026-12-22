@@ -132,27 +132,40 @@ test("AI validation failure is retryable and does not create a report", async ()
   assert.deepEqual(called, []);
 });
 
-test("incomplete skill analysis blocks report generation and database writes", async () => {
-  let calls = 0;
+test("a bad JD quote and unsupported technology on both attempts still save a grounded report", async () => {
+  let validations = 0;
+  let generations = 0;
+  const saved = [];
+  const rows = kind => Array.from({length:10}, (_,i) => ({
+    question:kind + " " + i, intention:"Reason", answer:i ? "Example" : "I used Kubernetes.",
+  }));
   const controller = createGenerateInterviewController({
     validate: input => validateInterviewInput(input, async () => {
-      calls++;
+      validations++;
       return JSON.stringify({
-        matchScore: 70, preparationPlan: [], resume: {valid:true,reason:""}, jobDescription: {valid:true,reason:""},
+        matchScore: 70, resume: {valid:true,reason:""}, jobDescription: {valid:true,reason:""},
         skillEvidence: {requirements:[{skill:"invented",jobQuote:"not in posting",priority:"required",target:"applied",example:"",evidence:[]}]},
       });
     }),
-    generate: async () => assert.fail("Do not generate when analysis failed"),
-    save: async () => assert.fail("Do not save when analysis failed"),
+    generate: (input,analysis) => generateInterviewReport(input,analysis,async () => {
+      generations++;
+      if (generations === 1) return JSON.stringify({projects:[],technicalQuestions:rows("Tech"),behavioralQuestions:rows("Behavior")});
+      return JSON.stringify({technicalQuestions:rows("Retry T").slice(0,1),behavioralQuestions:rows("Retry B").slice(0,1)});
+    }),
+    save: async doc => { saved.push(doc); return {id:"recovered"}; },
   });
   const res = response();
   await controller(request(),res);
-  assert.equal(calls,2);
-  assert.equal(res.statusCode,502);
-  assert.equal(res.body.stage,"input_validation");
-  assert.equal(res.body.code,"invalid_output");
-  assert.equal(res.body.detail,"job_quote_mismatch");
-  assert.doesNotMatch(JSON.stringify(res.body), /not in posting|Jane Doe|invented/);
+  assert.equal(validations,2);
+  assert.equal(generations,2);
+  assert.equal(res.statusCode,201);
+  assert.equal(saved.length,1);
+  assert.equal(saved[0].skillAnalysis,"partial");
+  assert.equal(saved[0].technicalQuestions.length,10);
+  assert.equal(saved[0].behavioralQuestions.length,10);
+  assert.equal(saved[0].preparationPlans.length,7);
+  assert.match(saved[0].technicalQuestions.at(-1).question,/React|TypeScript/);
+  assert.doesNotMatch(JSON.stringify([res.body,saved]), /not in posting|Kubernetes|invented/);
 });
 
 test("incomplete report after successful validation never reaches MongoDB", async () => {

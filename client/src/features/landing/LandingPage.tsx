@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { authClient } from "../../lib/auth-client";
 import { ErrorDialog } from "../../components/ErrorDialog";
-import { SignOutButton } from "../auth/components/SignOutButton";
+import { ProfileMenu } from "../auth/components/ProfileMenu";
 import { useAppSelector } from "../../utils/auth-store";
 import styles from "./LandingPage.module.css";
 
@@ -213,7 +213,7 @@ export default function LandingPage() {
       <header className={styles.bar}>
         <Wordmark />
         <nav aria-label="Main">
-          {user ? <SignOutButton className={styles.outline} /> : (
+          {user ? <ProfileMenu key={user.id} user={user} /> : (
             <button className={styles.primary} disabled={disabled} onClick={signIn}>
               {busy ? "Opening Google." : "Log in"}
             </button>

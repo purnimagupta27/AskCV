@@ -71,6 +71,11 @@ const preparationPlanSchema = new mongoose.Schema({
 
 
 const interviewReportSchema = new mongoose.Schema({
+    title: { type: String, trim: true, maxlength: 100 },
+    targetRole: { type: String, trim: true, maxlength: 100 },
+    isSaved: { type: Boolean, default: false },
+    createdAt: { type: Date, default: Date.now, immutable: true },
+    savedAt: Date,
     skillAnalysis: { type: String, enum: ['complete', 'partial', 'unavailable', 'unspecified'] },
     projects: [{
         _id: false,
@@ -108,4 +113,5 @@ const interviewReportSchema = new mongoose.Schema({
     }
 });
 
+interviewReportSchema.index({ userId: 1, isSaved: 1, _id: -1 });
 export const InterviewReport = mongoose.model('InterviewReport', interviewReportSchema);

@@ -32,4 +32,4 @@ Project questions use the bullet points in your resume. Links remain plain text.
 
 A listed hard skill counts even when the posting asks for hands-on experience. Node.js, React and TypeScript count toward JavaScript, but JavaScript alone does not imply Node.js. Django counts toward Python and PostgreSQL toward SQL. A single match satisfies a choice of languages. Legal drafting, contract review, accounting, marketing and other professional hard skills are compared using verified semantic evidence.
 
-The Tailor my resume button displays a coming-soon message, sends no request and leaves the PDF unchanged.
+New and saved reports open directly in the full-screen viewer. Use Save Report in the toolbar to add a report to My Reports.

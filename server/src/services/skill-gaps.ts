@@ -58,7 +58,8 @@ function skillKey(skill: string) {
   const key = compact(skill).toLowerCase();
   const aliases: Record<string, string> = {
     "react.js": "react", reactjs: "react", "react js": "react", nodejs: "node.js", "node js": "node.js", js: "javascript",
-    nextjs: "next.js", "next js": "next.js", expressjs: "express.js", "express js": "express.js",
+    nextjs: "next.js", "next js": "next.js",
+    express: "express.js", expressjs: "express.js", "express js": "express.js",
     "vue.js": "vue", vuejs: "vue", "nest.js": "nestjs", "rest apis": "rest api", "restful apis": "rest api",
     ts: "typescript", postgres: "postgresql", k8s: "kubernetes", "amazon web services": "aws",
   };
@@ -222,11 +223,27 @@ const technologies = [
   "Java", "Python", "PHP", "C++", "C#", "SQL", "Postgres", "PostgreSQL", "MySQL",
   "MongoDB", "Redis", "Docker", "Kubernetes", "K8s", "AWS", "Amazon Web Services",
   "Azure", "Git", "GraphQL", "Jest", "Playwright", "CI/CD", "Linux", "Spring Boot", "WordPress",
-  "Node JS", "ExpressJS", "Express JS", "React JS", "NextJS", "Next JS", "Vue.js", "VueJS", "NestJS", "Nest.js",
+  "Node JS", "ExpressJS", "Express JS", "Express", "React JS", "NextJS", "Next JS", "Vue.js", "VueJS", "NestJS", "Nest.js",
   "Django", "Flask", "FastAPI", "Laravel", "SQLite", "MariaDB", "Cypress", "Vitest", "Pytest",
 ];
-const mentions = (text: string, term: string) => containsQuote(
-  /^(?:js|ts)$/i.test(term) ? text.replace(/(?:\.|\b(?:node|react|next|express) )(js|ts)\b/gi, ".") : text, term);
+function mentions(text: string, term: string) {
+  if (/^express$/i.test(term)) {
+    // Count the bare framework name once, without treating ordinary verbs or
+    // product names as Node.js experience. The longer spellings have their own entries.
+    for (const match of text.matchAll(/(?<![\p{L}\p{N}+#])express(?![\p{L}\p{N}+#]|[.\s]+js\b)/giu)) {
+      const before = text.slice(0, match.index);
+      const after = text.slice(match.index + match[0].length);
+      if (/\b(?:american|sql server|visual studio|can|could|able to|you|they)\s+$/i.test(before) ||
+          /^\s+(?:ideas?|thoughts?|opinions?|interest|yourself|myself|themselves|clearly|delivery|shipping|checkout|concerns?)\b/i.test(after)) continue;
+      const inStack = /(?:^|[,;:|/•]|\b(?:using|use|used|with|in|and|or|require[sd]?|of|on))\s*$/im.test(before);
+      const technical = /^\s*(?:[,;:|/]|(?:framework|middleware|routes?|apis?|required|experience|developer)\b)/i.test(after);
+      if (/^Express/.test(match[0]) || inStack || technical) return true;
+    }
+    return false;
+  }
+  return containsQuote(
+    /^(?:js|ts)$/i.test(term) ? text.replace(/(?:\.|\b(?:node|react|next|express) )(js|ts)\b/gi, ".") : text, term);
+}
 
 // Filter the skill label, not the entire quote: "Docker and teamwork" still
 // contains a real Docker requirement. Irrelevant rows aren't verification errors.
@@ -278,9 +295,14 @@ function resumeMatcher(resume: string) {
 
 // A model can suggest an unlisted tool even without seeing the posting.
 // Check known tool names against the resume, including aliases and implications.
-export function resumeTechnologyCheck(resume: string) {
+export function resumeTools(resume: string) {
   const present = resumeMatcher(resume);
-  const unsupported = [...technologies, "automated testing"].filter(term => !present(term));
+  return technologies.filter(term => mentions(resume, term) && present(term));
+}
+
+export function resumeTechnologyCheck(resume: string, missing: string[] = []) {
+  const present = resumeMatcher(resume);
+  const unsupported = [...technologies, "automated testing", ...missing].filter(term => !present(term));
   return (text: string) => !unsupported.some(term => {
     // "How did you react to feedback?" is not a reference to React.
     if (term === "React" && !/\bReact\b/.test(text)) return false;
@@ -361,12 +383,22 @@ function supplement(input: Input, verified: Requirement[], basics: Requirement[]
   return extra;
 }
 
-export function compareSkills(raw: unknown, input: Input) {
+export function compareSkills(raw: unknown, input: Input, recoverQuotes = false) {
   const rows = z.object({ requirements: z.array(parsedRequirement) }).parse(raw).requirements;
   const verified: Requirement[] = [];
+  const present = resumeMatcher(input.resume);
   const basics = basicRequirements(input);
   for (const req of rows) {
     if (nonTechnical(req.skill)) continue;
+    if (recoverQuotes) {
+      // Filter before supplementing so an invented row cannot hide a real JD skill.
+      try {
+        validateQuotes(req, input, present);
+      } catch (error) {
+        if (error instanceof InvalidOutput) continue;
+        throw error;
+      }
+    }
     const basic = basics.find(item => sourceQuote(item.jobQuote, req.jobQuote, 500) &&
       (sourceQuote(item.skill, req.skill, 100) || containsQuote(req.jobQuote, item.skill)));
     if (basic) {

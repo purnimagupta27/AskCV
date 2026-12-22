@@ -1,0 +1,111 @@
+.heading, .row, .search, .dialog form > div, .toast {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.card a:hover { text-decoration: underline; text-underline-offset: 4px; }
+.dashboard { padding: clamp(28px, 7vw, 84px) 0 72px; }
+.heading { margin-bottom: 36px; flex-wrap: wrap; }
+.heading h1 {
+  font: 700 clamp(40px, 5vw, 64px)/1.06 "AskCV Cursor Gothic", "DM Sans", sans-serif;
+  letter-spacing: -.055em;
+}
+.search {
+  gap: 10px;
+  padding: 0 18px;
+  height: 48px;
+  width: min(100%, 340px);
+  border: 1px solid #d8d8d4;
+  border-radius: 28px;
+  color: #525252;
+}
+.search:focus-within { border-color: #237c59; box-shadow: 0 0 0 3px #237c591a; }
+.search input { border: none; outline: none !important; min-width: 0; flex: 1; font: inherit; color: #111; }
+.grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
+.card {
+  background: #f7f7f5;
+  border: 1px solid #e6e6e1;
+  border-radius: 24px;
+  padding: 18px 24px 24px;
+  display: flex;
+  flex-direction: column;
+  overflow-wrap: anywhere;
+  --tint: #c49af5;
+}
+.card:nth-child(3n+2) { --tint: #f2fa91; }
+.card:nth-child(3n) { --tint: #65cba5; }
+.card time { color: #595959; font-size: 14px; }
+.card h2 { font-size: 24px; letter-spacing: -.04em; line-height: 1.2; padding: 18px 0 6px; }
+.card p { color: #555; padding-bottom: 32px; }
+.row:last-child { margin-top: auto; border-top: 1px solid #deded9; padding-top: 18px; flex-wrap: wrap; gap: 10px; }
+.card a { font-size: 14px; font-weight: 650; }
+.card a span { font-size: 18px; margin-left: 3px; }
+.score { padding: 7px 12px; background: var(--tint); border-radius: 20px; font-size: 13px; font-weight: 650; }
+.menu { position: relative; }
+.menu button { border: 0; background: none; color: #111; min-height: 42px; }
+.menu > button { width: 42px; border-radius: 50%; letter-spacing: 2px; margin-right: -8px; }
+.menu button:hover, .menu button[aria-expanded=true] { background: #eaeae6; }
+.menu > div {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  z-index: 1;
+  min-width: 184px;
+  padding: 6px;
+  border-radius: 16px;
+  background: white;
+  border: 1px solid #ddd;
+  box-shadow: 0 8px 32px #1111;
+}
+.menu > div button { display: block; width: 100%; text-align: left; border-radius: 10px; padding: 8px 12px; font-size: 14px; }
+.menu > div button:last-child { color: #96331f; }
+.center, .empty { text-align: center; padding: 48px 12px; }
+.empty { background: #f7f7f5; border-radius: 24px; }
+.empty p { padding-top: 10px; color: #555; }
+.more, .empty a, .empty button, .dialog button {
+  display: inline-block;
+  color: #fff;
+  background: #111;
+  border: 1px solid #111;
+  padding: 12px 20px;
+  border-radius: 44px;
+  font-weight: 600;
+  font-size: 15px;
+  cursor: pointer;
+}
+.more, .empty a, .empty button { margin-top: 24px; }
+.more { display: block; margin-inline: auto; }
+.dialog { border: 0; border-radius: 24px; width: min(420px, 92vw); padding: 28px; color: #111; background: white; }
+.dialog::backdrop { background: #1116; }
+.dialog h2 { margin: 0; letter-spacing: -.04em; }
+.dialog label { display: block; margin-top: 20px; font-size: 14px; font-weight: 600; }
+.dialog input { margin-top: 6px; width: 100%; font: 400 16px "DM Sans", sans-serif; border: 1px solid #ccc; border-radius: 12px; padding: 12px; }
+.dialog input:focus { outline: 2px solid #237c59; }
+.dialog p { color: #96331f; }
+.dialog form > div { margin-top: 24px; gap: 8px; }
+.dialog button:first-child { color: #111; background: white; }
+.dialog button:disabled { opacity: .55; cursor: default; }
+.toast {
+  position: fixed;
+  bottom: 24px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: 94vw;
+  background: #111;
+  color: #fff;
+  padding: 12px 20px;
+  border-radius: 18px;
+  z-index: 4;
+}
+.toast button { background: none; border: none; color: #90ebc8; font-weight: 650; padding: 8px; }
+@media (max-width: 1050px) { .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 700px) {
+  .grid { grid-template-columns: minmax(0, 1fr); }
+  .heading { flex-direction: column; align-items: stretch; margin-bottom: 24px; }
+  .search { width: 100%; }
+  .card { padding: 14px 18px 20px; }
+  .dialog { padding: 22px; }
+  .dialog button { padding-inline: 14px; }
+}

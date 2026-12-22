@@ -83,7 +83,16 @@ export type Complete = (
   instruction: string,
   data: unknown,
   shape: z.ZodType,
+  format?: "json_object",
 ) => Promise<string>;
+
+// Keep provider error payloads private. Callers must validate any recovered JSON.
+export function rejectedGeneration(error: unknown) {
+  const body = (error as { error?: { error?: { failed_generation?: unknown } } } | null)?.error?.error;
+  const raw = body?.failed_generation;
+  if (typeof raw === "string") return raw;
+  if (raw && typeof raw === "object") return JSON.stringify(raw);
+}
 
 // Share a bounded retry budget across both stages of one report.
 // Retry only the throttled call, without spending an output-validation attempt.
@@ -94,20 +103,20 @@ export function withRateLimitRecovery(
   let waitedMs = 0;
   let retriedTransient = false;
   let blocked: GenerationError | undefined;
-  return async (name, prompt, data, shape) => {
+  return async (name, prompt, data, shape, format) => {
     if (blocked) throw blocked;
     for (let retries = 0; ; retries++) {
       try {
-        return await run(name, prompt, data, shape);
+        return await run(name, prompt, data, shape, format);
       } catch (error) {
         const failure = generationError(name, error);
         // A rejected generation may only have extra fields. Strip them locally,
         // then let batch run its normal content checks before using the result.
-        if (failure.reason === "invalid_output" && failure.status === 400) {
-          const body = (error as { error?: { error?: { failed_generation?: unknown } } }).error?.error;
-          if (typeof body?.failed_generation === "string") {
+        if (name === "interview_report" && failure.detail === "provider_schema_rejection") {
+          const rejected = rejectedGeneration(error);
+          if (rejected != null) {
             try {
-              const parsed = shape.safeParse(JSON.parse(body.failed_generation));
+              const parsed = shape.safeParse(JSON.parse(rejected));
               if (parsed.success) return JSON.stringify(parsed.data);
             } catch {
               // Malformed JSON follows the normal retry path.
@@ -147,14 +156,19 @@ export async function batch<T>(
   attempts = 2,
 ): Promise<T> {
   let correction = "";
+  let format: "json_object" | undefined;
   for (let attempt = 0; attempt < attempts; attempt++) {
     try {
-      const raw = await run(name, prompt + correction, data, shape);
+      const raw = await run(name, prompt + correction, data, shape, format);
       return check(JSON.parse(raw));
     } catch (e) {
       const failure = generationError(name, e);
       if (attempt + 1 >= attempts) throw failure;
       if (failure.reason !== "invalid_output") throw failure;
+      if (name === "input_validation" && (failure.detail === "provider_schema_rejection" ||
+          failure.detail === "schema_mismatch" || failure.detail === "invalid_json")) {
+        format = "json_object";
+      }
       correction = name === "input_validation"
         ? " Retry both field assessments and skill extraction. Use exact job and resume quotes; include each explicit hard skill, even when missing."
         : " Retry only the requested fields using the supplied data and schema.";

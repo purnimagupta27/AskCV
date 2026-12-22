@@ -22,7 +22,7 @@ function reportFailure(res: Response<unknown, AuthLocals>, error: unknown, stage
         provider: `The AI service rejected the request during ${step}. Please try again later.`,
         invalid_output: failure.detail?.endsWith("_mismatch") && failure.detail !== "schema_mismatch"
             ? "We couldn't verify the AI's skill comparison against your documents. Please retry with the same inputs."
-            : `The AI service returned an incomplete or invalid response during ${step}. Please try again.`,
+            : "We couldn't finish your report this time. Please retry with the same resume and job description.",
     };
     if (retryAfter) res.setHeader("Retry-After", String(retryAfter));
     const httpStatus = reason === "rate_limit" ? 429 : reason === "timeout" ? 504 :

@@ -69,9 +69,10 @@ type Props = {
   sample?: boolean;
   start?: number;
   onClose: () => void;
+  bookmark?: { saved: boolean; open: () => void };
 };
 
-export function ReportStory({ report, sample = false, start = 0, onClose }: Props) {
+export function ReportStory({ report, sample = false, start = 0, onClose, bookmark }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const pointer = useRef<{ x: number; y: number } | null>(null);
   const [chapter, setChapter] = useState(start);
@@ -149,6 +150,14 @@ export function ReportStory({ report, sample = false, start = 0, onClose }: Prop
               </span>
             ))}
           </div>
+          {bookmark && <button className={styles.save} aria-label={bookmark.saved ? "Saved" : "Save Report"}
+            title={bookmark.saved ? "Saved" : "Save Report"} disabled={bookmark.saved}
+            onClick={() => { setPaused(true); bookmark.open(); }}>
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path fill={bookmark.saved ? "currentColor" : "none"} d="M5 4a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v17l-7-5-7 5z" />
+            </svg>
+            <span>{bookmark.saved ? "Saved" : <>Save<span className={styles.longLabel}> Report</span></>}</span>
+          </button>}
           {!reduced && !last && <button aria-label={paused ? "Play report" : "Pause report"}
             onClick={() => setPaused(!paused)}>
             <svg viewBox="0 0 24 24" aria-hidden="true">

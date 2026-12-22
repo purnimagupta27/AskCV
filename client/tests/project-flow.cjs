@@ -173,6 +173,8 @@ async function main() {
     const gap = { skill: "Testing", reason: "The job calls for Testing, but your resume gives no example of checking how the API responds to invalid input." };
     const projects = [{ name: "Planner", skillGaps: [] }, { name: "Weather app", skillGaps: [] }];
     const extraRequests = [];
+    const records = new Map();
+    let failSave = true;
     let signed = false;
     const errors = [];
     page.on("pageerror", (e) => errors.push(e.message));
@@ -186,7 +188,7 @@ async function main() {
           headers: {
             "access-control-allow-origin": base,
             "access-control-allow-credentials": "true",
-            "access-control-allow-methods": "GET, POST, PUT, OPTIONS",
+            "access-control-allow-methods": "GET, POST, PUT, PATCH, DELETE, OPTIONS",
             "access-control-allow-headers": "content-type",
           },
         });
@@ -209,12 +211,32 @@ async function main() {
           behavioralQuestions: questions("Behavioral"),
           skillGaps: [], preparationPlan: Array.from({length:7}, (_,i)=>({day:i+1, focus:"Practice "+(i+1), tasks:["Review"]})),
         };
-        assert.deepEqual([...request.postData().matchAll(/name="([^"]+)"/g)].map(match=>match[1]).filter(name=>name!=="student.pdf").sort(), ["jobDescription","resume"]);
+        assert.deepEqual([...request.postData().matchAll(/\bname="([^"]+)"/g)].map(match=>match[1]).sort(), ["jobDescription","resume"]);
         calls++;
         if (calls === 1) return reply({ errors: { resume: "Check the PDF contents." } }, 400);
         if (calls === 2) return reply({ message: "Temporarily unavailable" }, 502);
-        return reply({ id: "combined", matchScore: 71, ...practice, skillAnalysis: "complete",
-          skillGaps: [gap, { skill: "WordPress", reason: "The job asks for WordPress experience, but your resume doesn't mention it." }], projects }, 201);
+        const report = { id: String(calls), matchScore: calls === 3 ? 71 : 83, ...practice, skillAnalysis: "complete",
+          skillGaps: [gap, { skill: "WordPress", reason: "The job asks for WordPress experience, but your resume doesn't mention it." }], projects };
+        records.set(report.id,{ ...report, isSaved:false, createdAt:new Date().toISOString() });
+        return reply(report, 201);
+      }
+      if (url.startsWith("/api/interview/reports")) {
+        const id = url.split("/")[4];
+        if (!id) {
+          const q = new URL(request.url()).searchParams.get("q") || "";
+          const items = Array.from(records.values()).reverse().filter(row => row.isSaved &&
+            (row.title + row.targetRole).toLowerCase().includes(q.toLowerCase()));
+          return reply({items, next:null});
+        }
+        const row = records.get(id);
+        if (!row) return reply({message:"Report not found."},404);
+        if (request.method() === "PUT" && failSave) {
+          failSave = false;
+          return reply({message:"Saving failed. Try again."},500);
+        }
+        if (["PUT","PATCH"].includes(request.method())) Object.assign(row,request.postDataJSON(),{isSaved:true});
+        if (request.method() === "DELETE") row.isSaved=false;
+        return reply(row);
       }
       extraRequests.push(url);
       return reply({}, 404);
@@ -319,27 +341,80 @@ async function main() {
     assert.equal(await rows.count(), 7);
     await rows.last().locator("summary").click();
     await rows.last().getByText("Review").waitFor();
-    await viewer.getByRole("button", { name: "Done" }).click();
-    await page.getByRole("button", { name: "View full screen" }).click();
-    await viewer.getByRole("heading", { name: "10 technical questions" }).waitFor();
-    await page.keyboard.press("Escape");
-    await page.getByRole("heading", { name: "Missing hard skills" }).waitFor();
-    assert.equal(await page.getByRole("combobox").count(), 0);
-    assert.equal(await page.locator(".cv-gap").count(), 2);
-    assert.equal(await page.locator(".cv-gap").first().innerText(), gap.reason);
-    assert.equal(await page.locator(".cv-gap").first().evaluate(el => getComputedStyle(el).listStyleType), "disc");
-    assert.equal(await page.locator(".cv-gap strong").last().innerText(), "WordPress");
-    assert.equal(await page.locator(".cv-gap").last().innerText(), "The job asks for WordPress experience, but your resume doesn't mention it.");
-    assert.equal(await page.locator(".cv-gap details, .cv-gap summary").count(), 0);
-    assert.equal(await page.getByText(/What to practice|What is missing|Resume evidence|High priority/).count(), 0);
-    const tailor = page.getByRole("button", { name: "Tailor my resume" });
-    await tailor.click();
-    await page.getByText(/Resume tailoring is coming soon/).waitFor();
-    assert.equal(await tailor.getAttribute("aria-expanded"), "true");
-    await tailor.click();
-    assert.equal(await tailor.getAttribute("aria-expanded"), "false");
+    assert.equal(await page.locator(".cv-results").count(),0);
+    assert.equal(await page.getByText(/Tailor my resume|View full screen/).count(),0);
     assert.equal(calls, 3);
-    assert.equal(await page.locator(".cv-results .cv-card > details:not(.cv-gap)").count(), 27);
+    for (const width of [320,390,1440]) {
+      await page.setViewportSize({width,height:844});
+      assert.ok(await viewer.evaluate(el => el.scrollWidth <= el.clientWidth));
+      const save = viewer.getByRole("button",{name:"Save Report"});
+      assert.equal(await save.innerText(),width > 600 ? "Save Report" : "Save");
+    }
+    await page.setViewportSize(originalSize);
+    const button = name => page.getByRole("button",{name,exact:true});
+    const link = name => page.getByRole("link",{name,exact:true});
+    const saveDialog = page.getByRole("dialog",{name:"Save to My Reports"});
+    await button("Save Report").click();
+    await saveDialog.getByLabel("Target role").fill("Frontend Developer");
+    await saveDialog.getByLabel("Report title").fill("First application");
+    await saveDialog.getByRole("button",{name:"Save Report"}).click();
+    await saveDialog.getByRole("alert").waitFor();
+    await saveDialog.getByRole("button",{name:"Save Report"}).click();
+    await saveDialog.waitFor({state:"detached"});
+    await viewer.getByRole("button",{name:"Saved"}).waitFor();
+    await viewer.getByRole("button",{name:"Done"}).click();
+    await page.waitForURL(base+"/interview");
+    await page.locator("input[type=file]").setInputFiles({
+      name:"candidate.pdf", mimeType:"application/pdf", buffer:Buffer.from("%PDF-1.4 synthetic"),
+    });
+    await page.locator("textarea").fill("Role: Legal Assistant\nReview contracts.");
+    await page.getByLabel("Generate interview report").click();
+    await viewer.getByRole("button",{name:"Save Report"}).click();
+    assert.equal(await saveDialog.getByLabel("Target role").inputValue(),"Legal Assistant");
+    await saveDialog.getByRole("button",{name:"Save Report"}).click();
+    await viewer.getByRole("button",{name:"Saved"}).waitFor();
+    await page.reload();
+    await viewer.getByText("83/100").waitFor();
+    await page.keyboard.press("Escape");
+    await page.waitForURL(base+"/interview/reports");
+    const cards = page.locator("main article");
+    await cards.nth(1).waitFor();
+    assert.deepEqual(await cards.locator("h2").allTextContents(),["Legal Assistant","First application"]);
+    for (const width of [320,390,1440]) {
+      await page.setViewportSize({width,height:844});
+      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth));
+    }
+    await cards.nth(1).getByRole("link").click();
+    await viewer.getByText("71/100").waitFor();
+    assert.ok(await viewer.getByRole("button",{name:"Saved"}).isDisabled());
+    await page.reload();
+    await viewer.getByRole("heading",{name:"10 technical questions"}).waitFor();
+    assert.equal(await page.locator(".cv-results").count(),0);
+    await viewer.getByRole("button",{name:"Close report viewer"}).click();
+    await cards.nth(1).waitFor();
+    signed = false;
+    await page.goto(base+"/interview/reports");
+    await page.waitForURL(base+"/");
+    signed = true;
+    await page.goto(base+"/interview");
+    await link("My Reports").click();
+    await cards.nth(1).waitFor();
+    await button("Actions for First application").click();
+    await button("Rename").click();
+    await page.getByLabel("Report title").fill("React internship");
+    await button("Save changes").click();
+    await page.getByText("React internship").waitFor();
+    const search = page.getByRole("searchbox");
+    await search.fill("frontend");
+    await cards.nth(1).waitFor({state:"detached"});
+    await button("Actions for React internship").click();
+    await button("Remove from Saved").click();
+    await page.getByText("No matching reports").waitFor();
+    await button("Undo").click();
+    await page.getByText("React internship").waitFor();
+    await search.fill("");
+    await cards.nth(1).waitFor();
+    assert.equal(calls,4);
     assert.deepEqual(extraRequests, []);
     assert.equal(await popup.count(), 0);
     assert.deepEqual(errors, []);

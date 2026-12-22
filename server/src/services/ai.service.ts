@@ -1,14 +1,25 @@
-import { behavioralQuestionsPrompt, interviewReportPrompt, technicalQuestionsPrompt } from "../prompts/interview.prompt.js";
+import { planPrompt, behavioralQuestionsPrompt, interviewReportPrompt, technicalQuestionsPrompt } from "../prompts/interview.prompt.js";
 import { z } from "zod";
-import { batch, generationError, InvalidOutput, type Complete } from "./completion.js";
+import { batch, generationError, InvalidOutput, rejectedGeneration, type Complete } from "./completion.js";
 import { createGroqCompletion } from "./groq.js";
-import { preparationSchema, type SkillAnalysis } from "./interview-validation.service.js";
+import { finishPreparation, planSchema, schedule } from "./preparation.js";
+import type { SkillAnalysis } from "./interview-validation.service.js";
 import { resumeTechnologyCheck } from "./skill-gaps.js";
+import { replacementQuestions } from "./question-recovery.js";
 
 function normalize(s: string) {
   return s.toLowerCase().replace(/[^\p{L}\p{N}+#]+/gu, " ").trim();
 }
 const compact = (value: string) => value.replace(/\s+/g, " ").trim();
+
+const sentences = new Intl.Segmenter("en", { granularity: "sentence" });
+function conciseAnswer(answer: string) {
+  let count = 0;
+  for (const { index } of sentences.segment(answer)) {
+    if (++count > 3) return answer.slice(0, index).trimEnd();
+  }
+  return answer;
+}
 
 const questions = z.array(z.object({
   question: z.string(),
@@ -25,80 +36,19 @@ const questionSchema = z.object({
 type Draft = z.infer<typeof questionSchema>;
 type Input = { resume: string; jobDescription: string };
 
-function planIssue(preparationPlan: SkillAnalysis["preparationPlan"], analysis: SkillAnalysis):
-  "invalid_plan" | "missing_gap" | "gap_order" | undefined {
-  if (preparationPlan.length !== 7 ||
-      preparationPlan.some((day, index) => day.day !== index + 1 || !day.focus.trim() ||
-        !day.tasks.length || day.tasks.some(task => !task.trim()))) {
-    return "invalid_plan";
-  }
-  const dayTexts = preparationPlan.map(day => " " + normalize([day.focus, ...day.tasks].join(" ")) + " ");
-  const firstDays = analysis.skillGaps.map(gap => ({
-    priority: gap.priority,
-    day: dayTexts.findIndex(text => text.includes(" " + normalize(gap.skill) + " ")),
-  }));
-  if (firstDays.some(gap => gap.day < 0)) return "missing_gap";
-  const lastRequired = Math.max(-1, ...firstDays.filter(gap => gap.priority === "required").map(gap => gap.day));
-  if (firstDays.some(gap => gap.priority === "preferred" && gap.day < lastRequired)) return "gap_order";
-}
-
-// The first call drafts the plan alongside skill extraction. Check it against
-// the locally verified gaps before saving, repairing only the fields that failed.
-async function finishPreparation(run: Complete, input: Input, analysis: SkillAnalysis) {
-  const { matchScore, skillGaps } = analysis;
-  const preparationPlan = [...analysis.preparationPlan].sort((a, b) => a.day - b.day);
-  const badScore = matchScore < 0 || matchScore > 100;
-  const plan = planIssue(preparationPlan, analysis);
-  if (!badScore && !plan) return { matchScore, preparationPlan };
-
-  const fields = preparationSchema.shape;
-  const shape = z.object({
-    ...(badScore ? { matchScore: fields.matchScore } : {}),
-    ...(plan ? { preparationPlan: fields.preparationPlan } : {}),
-  });
-  const instructions = [
-    "Return only the requested fields as JSON. Use the verified skillGaps in priority order.",
-    badScore && "Score the resume against this job from 0 to 100, prioritizing required skills.",
-    plan && "Return seven preparation days numbered 1 to 7. Each needs a focus and concrete job-related practice tasks. Include each skillGaps.skill verbatim on its assigned day. Introduce required skills first. If there are no gaps, revise existing job-relevant skills. End with a mock interview.",
-  ].filter(Boolean).join(" ");
-  const data = {
-    ...input,
-    skillGaps: skillGaps.map(({ skill, priority, reason }, i) => ({
-      skill, priority, reason, day: 1 + Math.floor(i * 6 / Math.max(6, skillGaps.length)),
-    })),
-  };
-  const check = (raw: unknown) => {
-    const patch = shape.parse(raw) as Partial<z.infer<typeof preparationSchema>>;
-    const score = patch.matchScore ?? matchScore;
-    if (score < 0 || score > 100) throw new InvalidOutput("invalid_score");
-    const days = patch.preparationPlan?.sort((a, b) => a.day - b.day) ?? preparationPlan;
-    const issue = planIssue(days, analysis);
-    if (issue) throw new InvalidOutput(issue);
-    return { matchScore: score, preparationPlan: days };
-  };
-  try {
-    return await batch(run, "interview_report", instructions, data, shape, check, 1);
-  } catch (error) {
-    const failure = generationError("interview_report", error);
-    // If only the plan needs repair, use the verified job-specific gaps to
-    // avoid resending a large posting. A score repair still needs the full JD.
-    if (failure.reason !== "too_large" || badScore || !skillGaps.length) throw failure;
-    return batch(run, "interview_report", instructions + " Keep each day concise.",
-      { resume: input.resume, skillGaps: data.skillGaps }, shape, check, 1);
-  }
-}
-
-// This stage never receives the posting, score, plan or gap analysis.
-async function buildQuestions(run: Complete, resume: string) {
+async function buildQuestions(run: Complete, resume: string, analysis: SkillAnalysis) {
   const name = "interview_report";
   const data = { resume };
-  const supported = resumeTechnologyCheck(resume);
-  function review(draft: Draft, patch?: Partial<Draft>) {
+  const skillGaps = schedule(analysis);
+  const supported = resumeTechnologyCheck(resume, skillGaps.map(g => g.skill));
+  let planCandidate: unknown;
+  function review(draft: Draft, patch?: Partial<Draft>, recover = false) {
     const seen = new Set<string>();
     let issue: InvalidOutput["detail"] = "question_count";
-    function usable(items: Draft["technicalQuestions"]) {
+    function usable(items: Draft["technicalQuestions"], kind: "technical" | "behavioral") {
       if (items.length > 10) return [];
-      return items.filter(item => {
+      let unsupported = 0;
+      const accepted = items.filter(item => {
         const key = normalize(item.question);
         if (!key || !item.intention.trim() || !item.answer.trim()) {
           issue = "incomplete_question";
@@ -110,25 +60,36 @@ async function buildQuestions(run: Complete, resume: string) {
         }
         if (!supported([item.question, item.intention, item.answer].join(" "))) {
           issue = "unsupported_technology";
+          unsupported++;
           return false;
         }
         seen.add(key);
         return true;
       });
+      if (recover && unsupported) {
+        for (const item of replacementQuestions(resume, draft.projects, kind)) {
+          const key = normalize(item.question);
+          if (seen.has(key) || !supported([item.question, item.intention, item.answer].join(" "))) continue;
+          seen.add(key);
+          accepted.push(item);
+          if (--unsupported === 0) break;
+        }
+      }
+      return accepted;
     }
-    const technicalQuestions = usable(draft.technicalQuestions);
-    const behavioralQuestions = usable(draft.behavioralQuestions);
+    const technicalQuestions = usable(draft.technicalQuestions, "technical");
+    const behavioralQuestions = usable(draft.behavioralQuestions, "behavioral");
     // A provider may return a full section instead of just its missing entries.
-    if (patch?.technicalQuestions) technicalQuestions.push(...usable(patch.technicalQuestions).slice(0, 10 - technicalQuestions.length));
-    if (patch?.behavioralQuestions) behavioralQuestions.push(...usable(patch.behavioralQuestions).slice(0, 10 - behavioralQuestions.length));
+    if (patch?.technicalQuestions) technicalQuestions.push(...usable(patch.technicalQuestions, "technical").slice(0, 10 - technicalQuestions.length));
+    if (patch?.behavioralQuestions) behavioralQuestions.push(...usable(patch.behavioralQuestions, "behavioral").slice(0, 10 - behavioralQuestions.length));
     const complete = technicalQuestions.length === 10 && behavioralQuestions.length === 10;
     return { technicalQuestions, behavioralQuestions, issue: complete ? undefined : issue };
   }
   function checked(raw: unknown) {
     const draft = questionSchema.parse(raw);
-    const { issue } = review(draft);
+    const { issue, technicalQuestions, behavioralQuestions } = review(draft, undefined, true);
     if (issue) throw new InvalidOutput(issue);
-    return draft;
+    return { ...draft, technicalQuestions, behavioralQuestions };
   }
 
   // Keep the usual single question request on the happy path. If the
@@ -137,9 +98,9 @@ async function buildQuestions(run: Complete, resume: string) {
     const technicalShape = questionSchema.pick({ technicalQuestions: true, projects: true });
     const technical = await batch(run, name, technicalQuestionsPrompt, data, technicalShape, raw => {
       const section = technicalShape.parse(raw);
-      const reviewed = review({ ...section, behavioralQuestions: [] });
+      const reviewed = review({ ...section, behavioralQuestions: [] }, undefined, true);
       if (reviewed.technicalQuestions.length !== 10) throw new InvalidOutput(reviewed.issue ?? "question_count");
-      return section;
+      return { ...section, technicalQuestions: reviewed.technicalQuestions };
     });
     const behavioralShape = questionSchema.pick({ behavioralQuestions: true });
     return batch(run, name, behavioralQuestionsPrompt, {
@@ -152,7 +113,18 @@ async function buildQuestions(run: Complete, resume: string) {
   async function combinedQuestions(): Promise<Draft> {
     let draft: Draft;
     try {
-      draft = questionSchema.parse(JSON.parse(await run(name, interviewReportPrompt, data, questionSchema)));
+      const raw = await run(name, skillGaps.length ? interviewReportPrompt + "\n" + planPrompt : interviewReportPrompt,
+        skillGaps.length ? { resume, skillGaps } : data,
+        skillGaps.length ? questionSchema.extend(planSchema.shape) : questionSchema).catch(error => {
+          // A rejected plan must not discard otherwise usable questions.
+          if (generationError(name, error).detail === "provider_schema_rejection") {
+            const candidate = rejectedGeneration(error);
+            if (candidate !== undefined) return candidate;
+          }
+          throw error;
+        });
+      planCandidate = JSON.parse(raw);
+      draft = questionSchema.parse(planCandidate);
     } catch (error) {
       const failure = generationError(name, error);
       if (failure.reason !== "invalid_output") throw failure;
@@ -172,12 +144,12 @@ async function buildQuestions(run: Complete, resume: string) {
       "Return only the missing questions as JSON. Use only specific resume bullet points, skills, coursework or experiences.",
       techCount && "Write exactly " + techCount + " new technical questions about how the candidate did the work.",
       behaviorCount && "Write exactly " + behaviorCount + " new behavioral questions about decisions and lessons from that work.",
-      "Do not repeat existing questions. Give a short intention and a concise answer or answer guidance. Never invent tools, upgrades, incidents or contributions.",
+      "Do not repeat existing questions. Give a short intention and two or three concise sentences per answer or answer guidance. Never invent tools, upgrades, incidents or contributions.",
     ].filter(Boolean).join(" ");
     const existingQuestions = [...technicalQuestions, ...behavioralQuestions].map(q => q.question);
     return batch(run, name, instructions, { resume, existingQuestions }, shape, raw => {
       const patch = shape.parse(raw) as Partial<Draft>;
-      const repaired = review({ ...draft, technicalQuestions, behavioralQuestions }, patch);
+      const repaired = review({ ...draft, technicalQuestions, behavioralQuestions }, patch, true);
       if (repaired.issue) throw new InvalidOutput(repaired.issue);
       return {
         projects: draft.projects,
@@ -187,20 +159,34 @@ async function buildQuestions(run: Complete, resume: string) {
     }, 1);
   }
 
+  let draft: Draft;
   try {
-    return await combinedQuestions();
+    draft = await combinedQuestions();
   } catch (error) {
     const failure = generationError(name, error);
     if (failure.reason !== "too_large") throw failure;
-    return splitQuestions();
+    draft = await splitQuestions();
   }
+  for (const item of [...draft.technicalQuestions, ...draft.behavioralQuestions]) {
+    item.answer = conciseAnswer(item.answer);
+  }
+  return { ...draft, preparationPlan: await finishPreparation(run, resume, analysis, draft, planCandidate) };
 }
 
 export async function generateInterviewReport(
   input: Input, analysis: SkillAnalysis, run: Complete = createGroqCompletion(),
 ) {
-  const { projects, ...report } = await buildQuestions(run, input.resume);
-  const preparation = await finishPreparation(run, input, analysis);
+  let matchScore = analysis.matchScore;
+  if (matchScore === null || matchScore < 0 || matchScore > 100) {
+    const shape = z.object({ matchScore: z.number() });
+    matchScore = await batch(run, "input_validation", "Score resume fit for this job from 0 to 100, prioritizing required skills. Return only matchScore as JSON.",
+      input, shape, raw => {
+        const score = shape.parse(raw).matchScore;
+        if (score < 0 || score > 100) throw new InvalidOutput("invalid_score");
+        return score;
+      }, 1);
+  }
+  const { projects, ...report } = await buildQuestions(run, input.resume, analysis);
   const detected = new Map<string, { name: string; skillGaps: SkillAnalysis["skillGaps"] }>();
   const resume = compact(input.resume);
   for (const item of projects) {
@@ -213,7 +199,7 @@ export async function generateInterviewReport(
     detected.set(key, { name, skillGaps: [] });
   }
   return {
-    ...report, projects: [...detected.values()], ...preparation,
+    ...report, projects: [...detected.values()], matchScore,
     skillGaps: analysis.skillGaps, skillAnalysis: analysis.skillAnalysis,
   };
 }
