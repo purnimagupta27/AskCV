@@ -34,6 +34,7 @@ export class GenerationError extends Error {
     readonly retryAfter?: number,
     readonly tokensPerMinute = false,
     readonly detail?: OutputDetail,
+    readonly limit?: "input" | "output",
   ) {
     super(`Invalid ${stage} response (${reason})`);
   }
@@ -57,7 +58,9 @@ export function generationError(stage: string, error: unknown) {
     return new GenerationError(stage, "rate_limit", status,
       Number.isFinite(seconds) && seconds > 0 ? Math.ceil(seconds) : undefined, tpm);
   }
-  if (status === 413 || code === "context_length_exceeded") return new GenerationError(stage, "too_large", status);
+  if (status === 413 || code === "context_length_exceeded") {
+    return new GenerationError(stage, "too_large", status, undefined, false, undefined, "input");
+  }
   if (error instanceof Groq.APIConnectionTimeoutError || status === 504) return new GenerationError(stage, "timeout", status);
   if (error instanceof Groq.APIConnectionError) return new GenerationError(stage, "connection");
   if (status && code !== "json_validate_failed") return new GenerationError(stage, "provider", status);
@@ -146,7 +149,9 @@ export const complete: Complete = async (name, instruction, data, shape) => {
       json_schema: { name, strict: true, schema: z.toJSONSchema(shape) },
     },
   });
-  if (response.choices[0]?.finish_reason === "length") throw new GenerationError(name, "too_large");
+  if (response.choices[0]?.finish_reason === "length") {
+    throw new GenerationError(name, "too_large", undefined, undefined, false, undefined, "output");
+  }
   return response.choices[0]?.message.content ?? "";
 };
 

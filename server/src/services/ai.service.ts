@@ -1,4 +1,4 @@
-import { interviewReportPrompt } from "../prompts/interview.prompt.js";
+import { behavioralQuestionsPrompt, interviewReportPrompt, technicalQuestionsPrompt } from "../prompts/interview.prompt.js";
 import { z } from "zod";
 import { complete, batch, generationError, InvalidOutput, withRateLimitRecovery, type Complete } from "./completion.js";
 import { preparationSchema, type SkillAnalysis } from "./interview-validation.service.js";
@@ -66,7 +66,7 @@ async function finishPreparation(run: Complete, input: Input, analysis: SkillAna
       skill, priority, reason, day: 1 + Math.floor(i * 6 / Math.max(6, skillGaps.length)),
     })),
   };
-  return batch(run, "interview_report", instructions, data, shape, raw => {
+  const check = (raw: unknown) => {
     const patch = shape.parse(raw) as Partial<z.infer<typeof preparationSchema>>;
     const score = patch.matchScore ?? matchScore;
     if (score < 0 || score > 100) throw new InvalidOutput("invalid_score");
@@ -74,7 +74,17 @@ async function finishPreparation(run: Complete, input: Input, analysis: SkillAna
     const issue = planIssue(days, analysis);
     if (issue) throw new InvalidOutput(issue);
     return { matchScore: score, preparationPlan: days };
-  }, 1);
+  };
+  try {
+    return await batch(run, "interview_report", instructions, data, shape, check, 1);
+  } catch (error) {
+    const failure = generationError("interview_report", error);
+    // If only the plan needs repair, use the verified job-specific gaps to
+    // avoid resending a large posting. A score repair still needs the full JD.
+    if (failure.reason !== "too_large" || badScore || !skillGaps.length) throw failure;
+    return batch(run, "interview_report", instructions + " Keep each day concise.",
+      { resume: input.resume, skillGaps: data.skillGaps }, shape, check, 1);
+  }
 }
 
 // This stage never receives the posting, score, plan or gap analysis.
@@ -120,41 +130,69 @@ async function buildQuestions(run: Complete, resume: string) {
     return draft;
   }
 
-  let draft: Draft;
+  // Keep the usual single question request on the happy path. If the
+  // provider runs out of room, generate smaller sections using the same resume.
+  async function splitQuestions(): Promise<Draft> {
+    const technicalShape = questionSchema.pick({ technicalQuestions: true, projects: true });
+    const technical = await batch(run, name, technicalQuestionsPrompt, data, technicalShape, raw => {
+      const section = technicalShape.parse(raw);
+      const reviewed = review({ ...section, behavioralQuestions: [] });
+      if (reviewed.technicalQuestions.length !== 10) throw new InvalidOutput(reviewed.issue ?? "question_count");
+      return section;
+    });
+    const behavioralShape = questionSchema.pick({ behavioralQuestions: true });
+    return batch(run, name, behavioralQuestionsPrompt, {
+      resume, existingQuestions: technical.technicalQuestions.map(item => item.question),
+    }, behavioralShape, raw => {
+      return checked({ ...technical, ...behavioralShape.parse(raw) });
+    });
+  }
+
+  async function combinedQuestions(): Promise<Draft> {
+    let draft: Draft;
+    try {
+      draft = questionSchema.parse(JSON.parse(await run(name, interviewReportPrompt, data, questionSchema)));
+    } catch (error) {
+      const failure = generationError(name, error);
+      if (failure.reason !== "invalid_output") throw failure;
+      return batch(run, name, interviewReportPrompt + " Return complete JSON matching the schema exactly.",
+        data, questionSchema, checked, 1);
+    }
+    const { technicalQuestions, behavioralQuestions, issue } = review(draft);
+    if (!issue) return draft;
+
+    const techCount = 10 - technicalQuestions.length;
+    const behaviorCount = 10 - behavioralQuestions.length;
+    const shape = z.object({
+      ...(techCount ? { technicalQuestions: questions.describe("Exactly " + techCount + " new technical questions.") } : {}),
+      ...(behaviorCount ? { behavioralQuestions: questions.describe("Exactly " + behaviorCount + " new behavioral questions.") } : {}),
+    });
+    const instructions = [
+      "Return only the missing questions as JSON. Use only specific resume bullet points, skills, coursework or experiences.",
+      techCount && "Write exactly " + techCount + " new technical questions about how the candidate did the work.",
+      behaviorCount && "Write exactly " + behaviorCount + " new behavioral questions about decisions and lessons from that work.",
+      "Do not repeat existing questions. Give a short intention and a concise answer or answer guidance. Never invent tools, upgrades, incidents or contributions.",
+    ].filter(Boolean).join(" ");
+    const existingQuestions = [...technicalQuestions, ...behavioralQuestions].map(q => q.question);
+    return batch(run, name, instructions, { resume, existingQuestions }, shape, raw => {
+      const patch = shape.parse(raw) as Partial<Draft>;
+      const repaired = review({ ...draft, technicalQuestions, behavioralQuestions }, patch);
+      if (repaired.issue) throw new InvalidOutput(repaired.issue);
+      return {
+        projects: draft.projects,
+        technicalQuestions: repaired.technicalQuestions,
+        behavioralQuestions: repaired.behavioralQuestions,
+      };
+    }, 1);
+  }
+
   try {
-    draft = questionSchema.parse(JSON.parse(await run(name, interviewReportPrompt, data, questionSchema)));
+    return await combinedQuestions();
   } catch (error) {
     const failure = generationError(name, error);
-    if (failure.reason !== "invalid_output") throw failure;
-    return batch(run, name, interviewReportPrompt + " Return complete JSON matching the schema exactly.",
-      data, questionSchema, checked, 1);
+    if (failure.reason !== "too_large") throw failure;
+    return splitQuestions();
   }
-  const { technicalQuestions, behavioralQuestions, issue } = review(draft);
-  if (!issue) return draft;
-
-  const techCount = 10 - technicalQuestions.length;
-  const behaviorCount = 10 - behavioralQuestions.length;
-  const shape = z.object({
-    ...(techCount ? { technicalQuestions: questions.describe("Exactly " + techCount + " new technical questions.") } : {}),
-    ...(behaviorCount ? { behavioralQuestions: questions.describe("Exactly " + behaviorCount + " new behavioral questions.") } : {}),
-  });
-  const instructions = [
-    "Return only the missing questions as JSON. Use only specific resume bullet points, skills, coursework or experiences.",
-    techCount && "Write exactly " + techCount + " new technical questions about how the candidate did the work.",
-    behaviorCount && "Write exactly " + behaviorCount + " new behavioral questions about decisions and lessons from that work.",
-    "Do not repeat existing questions. Give a short intention and a concise answer or answer guidance. Never invent tools, upgrades, incidents or contributions.",
-  ].filter(Boolean).join(" ");
-  const existingQuestions = [...technicalQuestions, ...behavioralQuestions].map(q => q.question);
-  return batch(run, name, instructions, { resume, existingQuestions }, shape, raw => {
-    const patch = shape.parse(raw) as Partial<Draft>;
-    const repaired = review({ ...draft, technicalQuestions, behavioralQuestions }, patch);
-    if (repaired.issue) throw new InvalidOutput(repaired.issue);
-    return {
-      projects: draft.projects,
-      technicalQuestions: repaired.technicalQuestions,
-      behavioralQuestions: repaired.behavioralQuestions,
-    };
-  }, 1);
 }
 
 export async function generateInterviewReport(
