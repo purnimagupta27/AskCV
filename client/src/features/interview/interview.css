@@ -73,7 +73,7 @@
   font: inherit;
   line-height: 1.55;
   margin-top: 8px;
-  min-height: 112px;
+  min-height: 56px;
   max-height: max(155px, 32svh);
   field-sizing: content;
   padding: 4px 0;

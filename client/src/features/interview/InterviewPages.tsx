@@ -151,7 +151,7 @@ export function InterviewInput() {
             chooseResume(event.dataTransfer.files[0]);
           }}>
           <label htmlFor="job-description">Job description</label>
-          <textarea id="job-description" ref={editor} disabled={busy} rows={4}
+          <textarea id="job-description" ref={editor} disabled={busy} rows={2}
             placeholder="Paste the company's job description here"
             value={job}
             onChange={event => setJob(event.target.value)}
@@ -325,7 +325,7 @@ function PracticeSections({ report }: { report: Report }) {
         {report.preparationPlan.length === 0 && <p className="cv-muted">No preparation steps were generated.</p>}
         {report.preparationPlan.map(({ day, focus, tasks }, index) => (
           <details key={index}>
-            <summary>Day {day} · {focus}</summary>
+            <summary>Day {day} � {focus}</summary>
             <ul>{tasks.map((task, taskIndex) => <li key={taskIndex}>{task}</li>)}</ul>
           </details>
         ))}
