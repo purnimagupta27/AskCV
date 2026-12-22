@@ -207,16 +207,10 @@
   /* One clock drives the progress fill and the page change. */
   .timer { animation: advance var(--report-slide-duration) linear both paused; }
   .story[data-playing=true] .timer { animation-play-state: running; }
-  .story[data-playing=true] article > div > * {
-    transition: opacity 250ms var(--ease-out), transform 250ms var(--ease-out);
-    @starting-style {
-      opacity: 0;
-      transform: translateY(8px);
-    }
-  }
-  .story[data-playing=true] article > div > :nth-child(2) { transition-delay: 50ms; }
-  .story[data-playing=true] article > div > :nth-child(3) { transition-delay: 100ms; }
-  .story[data-playing=true] article > div > :nth-child(n+4) { transition-delay: 150ms; }
+  .story article > div > * { animation: enter .48s var(--ease-out) backwards; }
+  .story article > div > :nth-child(2) { animation-delay: 70ms; }
+  .story article > div > :nth-child(3) { animation-delay: 140ms; }
+  .story article > div > :nth-child(n+4) { animation-delay: 210ms; }
   .toggle { transition: color 150ms ease, transform 125ms var(--ease-out); }
   .toggle:active:not(:focus-visible) { transform: scale(.97); }
   .controls button, .chapters button { transition: background-color .18s, color .18s, border-color .18s; }

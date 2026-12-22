@@ -17,6 +17,7 @@ type Props = {
 
 export function ReportStory({ report, sample, start = 0, onClose }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const pointer = useRef<{ x: number; y: number } | null>(null);
   const [chapter, setChapter] = useState(start);
   const [index, setIndex] = useState(0);
   const [answer, setAnswer] = useState(false);
@@ -54,7 +55,6 @@ export function ReportStory({ report, sample, start = 0, onClose }: Props) {
   const last = chapter === sections.length - 1 && index === count - 1;
   const playing = !paused && !hidden && !reduced && !last;
 
-
   function goTo(section: number, item: number) {
     if (chapter === section && item === index) return;
     setBackward(section < chapter || (section === chapter && item < index));
@@ -84,7 +84,7 @@ export function ReportStory({ report, sample, start = 0, onClose }: Props) {
     const title = question?.question ?? gap?.skill ?? day?.focus ?? sections[chapter];
     return (
       <div key={chapter + "-" + index} className={styles.slide} inert={leaving}
-        aria-hidden={leaving || undefined} data-leaving={leaving}
+        aria-hidden={leaving || undefined}
         onAnimationEnd={event => {
           if (leaving && event.target === event.currentTarget) setOutgoing(null);
         }}>
@@ -126,12 +126,25 @@ export function ReportStory({ report, sample, start = 0, onClose }: Props) {
     <dialog ref={dialog} className={styles.viewer} data-light={light} data-playing={playing}
       aria-label={sample ? "Sample interview report" : "Your interview report"}
       onCancel={event => { event.preventDefault(); onClose(); }}
+      onPointerDown={event => {
+        pointer.current = { x: event.clientX, y: event.clientY };
+      }}
+      onPointerUp={event => {
+        // Touch browsers can shift the synthetic click towards a nearby target.
+        const start = pointer.current;
+        if (start && Math.hypot(event.clientX - start.x, event.clientY - start.y) > 10) {
+          pointer.current = null;
+        }
+      }}
+      onPointerCancel={() => { pointer.current = null; }}
       onClick={event => {
+        const start = pointer.current;
+        pointer.current = null;
         const target = event.target;
         if (!(target instanceof Element) || target.closest("button, nav, [data-answer], [data-controls]")) return;
-        if (event.detail === 0 || window.getSelection()?.isCollapsed === false) return;
+        if (!start || window.getSelection()?.isCollapsed === false) return;
         const bounds = event.currentTarget.getBoundingClientRect();
-        if (event.clientX < bounds.left + bounds.width / 2) previous();
+        if (start.x < bounds.left + bounds.width / 2) previous();
         else advance();
       }}
       onKeyDown={event => {

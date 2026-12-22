@@ -63,7 +63,15 @@
   color: var(--muted);
 }
 .progress [aria-current] { color: var(--ink); }
-.track { display: flex; width: 100%; height: 3px; background: var(--line); overflow: hidden; border-radius: 3px; }
+.track {
+  display: flex;
+  width: 100%;
+  height: 3px;
+  background: var(--line);
+  overflow: hidden;
+  border-radius: 3px;
+  mask-image: linear-gradient(to right, black calc(100% - 2px), transparent 0);
+}
 .track span { background: var(--accent); }
 .tools, .meta, .actions { display: flex; align-items: center; justify-content: space-between; }
 .tools { padding: 4px 1vw; }
@@ -74,14 +82,33 @@
 .meta, .counter { font-size: 14px; font-weight: 600; line-height: 1.5; color: var(--muted); }
 .meta { margin-bottom: 14px; }
 .card {
-  display: grid;
-  grid-template-columns: 40% 60%;
-  align-items: center;
+  position: relative;
+  --direction: 1;
   border: 1px solid var(--line);
   border-radius: 20px;
   background: var(--surface);
   height: clamp(370px, 53dvh, 530px);
   overflow: hidden;
+}
+.card[data-backward=true] { --direction: -1; }
+.slide {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-columns: 40% 60%;
+  align-items: center;
+}
+.slide[inert] { pointer-events: none; }
+.dial .sweep {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  inset: 0;
+  transform: rotate(-90deg);
+  stroke: var(--accent);
+  stroke-width: .6;
+  stroke-dasharray: 100;
+  opacity: .48;
 }
 .dial {
   position: relative;
@@ -155,22 +182,49 @@
 @media (prefers-reduced-motion: no-preference) {
   .timer { animation: fill var(--report-slide-duration) linear both paused; }
   .viewer[data-playing=true] .timer { animation-play-state: running; }
-  .viewer[data-playing=true] .copy {
-    transition: opacity 250ms var(--ease-out), transform 250ms var(--ease-out);
-    @starting-style { opacity: 0; transform: translateY(8px); }
+  .slide[inert] { animation: depart 210ms ease-in both; }
+  .slide:not([inert]) {
+    animation: arrive 480ms var(--ease-out) both;
   }
+  .slide:not([inert]) .dial { animation: dialIn 690ms var(--ease-out) both; }
+  .slide:not([inert]) .sweep { animation: draw 850ms cubic-bezier(.4,0,.2,1) both; }
+  .slide:not([inert]) .dial span,
+  .slide:not([inert]) .copy > :not([data-answer]),
+  .slide:not([inert]) .copy li {
+    animation: reveal 500ms var(--ease-out) 80ms backwards;
+  }
+  .slide:not([inert]) .copy h2 { animation-delay: 130ms; }
+  .slide:not([inert]) .copy > :nth-child(n+3) { animation-delay: 220ms; }
+  .slide:not([inert]) .copy li { animation-delay: 260ms; }
+  .slide:not([inert]) .copy li:nth-child(n+2) { animation-delay: 320ms; }
+  .slide:not([inert]) .copy li:nth-child(n+3) { animation-delay: 380ms; }
+  .copy [data-answer]:not([hidden]) { animation: reveal 220ms var(--ease-out); }
   .viewer button { transition: background-color 150ms ease, color 150ms ease; }
 }
+@keyframes depart {
+  to { opacity: 0; transform: translateX(calc(-4% * var(--direction))) scale(.96); }
+}
+@keyframes arrive {
+  0% { opacity: 0; transform: translateX(calc(5% * var(--direction))) scale(.975); }
+  20% { opacity: 0; }
+  100% { opacity: 1; transform: none; }
+}
+@keyframes dialIn {
+  from { opacity: 0; transform: scale(.84) rotate(calc(-10deg * var(--direction))); }
+}
+@keyframes draw { from { stroke-dashoffset: 100; } to { stroke-dashoffset: 0; } }
+@keyframes reveal { from { opacity: 0; transform: translateY(16px); } }
 @keyframes fill { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
 @media (max-width: 760px) {
   .stage { width: min(100%, 510px); padding: 10px 0; }
   .meta, .progress button, .copy .counter { font-size: 11px; }
-  .card { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr); height: clamp(380px, 65dvh, 625px); }
+  .card { height: clamp(380px, 65dvh, 625px); }
+  .slide { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr); }
   .dial { width: min(38vw, 17dvh); margin-top: 16px; }
   .dial span { font-size: min(21vw, 9dvh); }
-  .card:has([aria-expanded=true]) { grid-template-rows: minmax(0, 1fr); }
-  .card:has([aria-expanded=true]) .dial { display: none; }
-  .card:has([aria-expanded=true]) h2 { font-size: 25px; }
+  .slide:has([aria-expanded=true]) { grid-template-rows: minmax(0, 1fr); }
+  .slide:has([aria-expanded=true]) .dial { display: none; }
+  .slide:has([aria-expanded=true]) h2 { font-size: 25px; }
   .content { padding: 16px 6% 24px; }
   .copy h2 { font-size: clamp(28px, 8vw, 36px); }
   .copy .counter { margin-bottom: 10px; }
@@ -182,7 +236,8 @@
 @media (max-height: 570px) {
   .stage { padding: 4px 0; width: 96%; }
   .meta, .dial { display: none; }
-  .card { grid-template-columns: 1fr; grid-template-rows: 1fr; height: max(160px, 100dvh - 202px); }
+  .card { height: max(160px, 100dvh - 202px); }
+  .slide { grid-template-columns: 1fr; grid-template-rows: 1fr; }
   .content { padding: 16px 5%; }
   .copy h2 { font-size: 26px; }
   .actions { margin-top: 8px; }

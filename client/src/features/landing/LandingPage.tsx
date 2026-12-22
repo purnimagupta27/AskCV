@@ -303,7 +303,16 @@ export default function LandingPage() {
               ))}
             </div>
             <article key={chapter} aria-labelledby="sample-heading" tabIndex={0}
-              onFocus={() => setPaused(true)} onPointerDown={() => setPaused(true)}
+              onFocus={event => {
+                if (event.target !== event.currentTarget || event.currentTarget.matches(":focus-visible")) setPaused(true);
+              }}
+              onClick={event => {
+                if (!(event.target instanceof Element) || event.target.closest("details")) return;
+                if (event.detail === 0 || window.getSelection()?.isCollapsed === false) return;
+                const { left, width } = event.currentTarget.getBoundingClientRect();
+                if (event.clientX < left + width / 2) setChapter(Math.max(0, chapter - 1));
+                else setChapter((chapter + 1) % features.length);
+              }}
               onScroll={() => setPaused(true)}>
               <div>
                 {current.questions && (
