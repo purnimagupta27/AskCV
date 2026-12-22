@@ -32,10 +32,10 @@
 }
 .viewer::backdrop { background: var(--paper); }
 .viewer .layout {
-  width: min(100%, 920px);
+  width: 100%;
   height: 100%;
-  margin: auto;
-  padding: max(12px, env(safe-area-inset-top), 4dvh) clamp(18px, 4vw, 48px) max(16px, env(safe-area-inset-bottom), 4dvh);
+  padding-block: max(12px, env(safe-area-inset-top), 4dvh) max(16px, env(safe-area-inset-bottom), 4dvh);
+  padding-inline: max(16px, env(safe-area-inset-left), 4vw) max(16px, env(safe-area-inset-right), 4vw);
   background: transparent;
   border-radius: 0;
 }
@@ -48,7 +48,7 @@
   stroke-linecap: round;
   stroke-linejoin: round;
 }
-.tools { display: flex; align-items: center; gap: 2px; margin-bottom: 18px; }
+.tools { display: flex; align-items: center; gap: 2px; margin-bottom: clamp(32px, 5dvh, 56px); }
 .tools > span { font-size: 14px; font-weight: 500; letter-spacing: -.02em; }
 .tools > div { margin: 0 18px; }
 .tools > div > span { background: var(--line); }
@@ -64,15 +64,20 @@
   padding: 0;
 }
 .tools button:hover { color: var(--accent); }
+.layout [role=group] { gap: clamp(8px, 1vw, 16px); }
 .layout [role=group] button {
-  color: var(--ink);
-  background: var(--pill);
-  border-color: var(--line);
-  min-height: 40px;
+  color: var(--feature-text, #111);
+  background: var(--feature-bg);
+  border-color: transparent;
+  min-height: 44px;
   font-size: 14px;
 }
-.layout [role=group] button:hover { border-color: var(--ink); }
-.layout [role=group] button[aria-pressed=true],
+.viewer[data-light=false] .layout [role=group] button:last-child { border-color: #787878; }
+.layout [role=group] button:hover { border-color: currentColor; }
+.layout [role=group] button[aria-pressed=true] {
+  box-shadow: 0 0 0 2px var(--paper), 0 0 0 4px var(--ink);
+}
+.layout [role=group] button:focus-visible { outline-offset: 6px; }
 .viewer .layout footer button:last-child { background: var(--ink); color: var(--paper); border-color: var(--ink); }
 .viewer .layout article {
   flex: 1;
@@ -105,11 +110,11 @@
 }
 @media (max-width: 600px) {
   .viewer .layout { padding-top: max(10px, env(safe-area-inset-top)); padding-bottom: max(14px, env(safe-area-inset-bottom)); }
-  .tools { flex-wrap: wrap; margin-bottom: 12px; }
+  .tools { flex-wrap: wrap; margin-bottom: 24px; }
   .tools > div { order: -1; flex-basis: 100%; margin: 0 0 6px; }
   .tools > span { margin-right: auto; font-size: 13px; }
   .viewer .layout [role=group] { margin-bottom: 18px; }
-  .layout [role=group] button { font-size: 13px; }
+  .layout [role=group] button { font-size: 13px; min-height: 40px; }
   .viewer .layout footer { padding-top: 12px; margin-top: 12px; }
 }
 @media (max-height: 540px) {

@@ -4,7 +4,12 @@ import { gapNotice, type ReportContent } from "./report";
 import landing from "../landing/LandingPage.module.css";
 import styles from "./ReportStory.module.css";
 
-const labels = ["Technical", "Behavioral", "Skill gaps", "Prep plan"];
+const chapters = [
+  { label: "Technical", color: landing.lavender },
+  { label: "Behavioral", color: landing.lime },
+  { label: "Skill gaps", color: landing.mint },
+  { label: "Prep plan", color: landing.black },
+];
 
 // The landing preview and both full-screen reports use the same rows.
 // Native accordion groups must be unique even when the preview is behind a dialog.
@@ -17,7 +22,7 @@ export function ReportChapter({ report, chapter, headingId, sample }: {
     const questions = chapter === 0 ? technicalQuestions : behavioralQuestions;
     return (
       <div>
-        <h3 id={headingId}>{questions.length} {labels[chapter].toLowerCase()} questions</h3>
+        <h3 id={headingId}>{questions.length} {chapters[chapter].label.toLowerCase()} questions</h3>
         <p>{questions.length ? "Try answering aloud, then compare your approach with the sample." : "No questions were generated."}</p>
         {questions.map(({ question, intention, answer }, index) => (
           <details name={group} key={index} open={index === 0} className={landing.lesson}>
@@ -91,11 +96,11 @@ export function ReportStory({ report, sample = false, start = 0, onClose }: Prop
     };
   }, []);
 
-  const last = chapter === labels.length - 1;
+  const last = chapter === chapters.length - 1;
   const playing = !paused && !hidden && !reduced && !last;
 
   function goTo(next: number) {
-    if (next < 0 || next >= labels.length || next === chapter) return;
+    if (next < 0 || next >= chapters.length || next === chapter) return;
     setBackward(next < chapter);
     setChapter(next);
   }
@@ -136,7 +141,7 @@ export function ReportStory({ report, sample = false, start = 0, onClose }: Prop
         <header className={styles.tools}>
           <span>Resume match <b>{report.matchScore}/100</b></span>
           <div className={landing.progress} aria-hidden="true">
-            {labels.map((label, i) => (
+            {chapters.map(({ label }, i) => (
               <span key={label} data-complete={i < chapter || ((last || reduced) && i === chapter)}>
                 {chapter === i && !reduced && !last && (
                   <span className={landing.timer} onAnimationEnd={() => { if (playing) goTo(chapter + 1); }} />
@@ -161,8 +166,8 @@ export function ReportStory({ report, sample = false, start = 0, onClose }: Prop
           </button>
         </header>
         <div className={landing.chapters} role="group" aria-label="Report chapters">
-          {labels.map((label, i) => (
-            <button key={label} aria-pressed={chapter === i} onClick={() => goTo(i)}>{label}</button>
+          {chapters.map(({ label, color }, i) => (
+            <button key={label} className={color} aria-pressed={chapter === i} onClick={() => goTo(i)}>{label}</button>
           ))}
         </div>
         <article key={chapter} data-backward={backward} tabIndex={0} aria-labelledby="story-heading"
@@ -174,7 +179,7 @@ export function ReportStory({ report, sample = false, start = 0, onClose }: Prop
         <footer className={landing.controls}>
           <button disabled={chapter === 0} onClick={() => goTo(chapter - 1)}>Back</button>
           <button onClick={last ? onClose : () => goTo(chapter + 1)}>
-            {last ? "Done" : labels[chapter + 1]}
+            {last ? "Done" : chapters[chapter + 1].label}
             {!last && <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7" /></svg>}
           </button>
         </footer>

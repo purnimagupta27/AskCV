@@ -142,11 +142,13 @@
 .actions { justify-content: center; }
 .page h2 { font-size: clamp(34px, 4.4vw, 66px); letter-spacing: -.05em; line-height: 1.12; }
 .cards, .how ol { display: grid; grid-template-columns: repeat(4,1fr); gap: 18px; }
-.mint { background: #65cba5; }
-.page .black { background: #111; color: white; }
-.lavender { background: #c49af5; }
-.lime { background: #f2fa91; }
+.mint { --feature-bg: #65cba5; }
+.black { --feature-bg: #111; --feature-text: white; }
+.lavender { --feature-bg: #c49af5; }
+.lime { --feature-bg: #f2fa91; }
 .cards a {
+  background: var(--feature-bg);
+  color: var(--feature-text, #111);
   display: flex;
   flex-direction: column;
   min-height: 290px;
