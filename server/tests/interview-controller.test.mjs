@@ -3,6 +3,7 @@ import test from "node:test";
 import { createGenerateInterviewController } from "../src/controllers/interview.controller.ts";
 import { validateInterviewInput } from "../src/services/interview-validation.service.ts";
 import { generateInterviewReport } from "../src/services/ai.service.ts";
+import { GenerationError } from "../src/services/completion.ts";
 
 function pdfWithText(text) {
   const stream = `BT /F1 12 Tf 72 720 Td (${text}) Tj ET`;
@@ -62,6 +63,20 @@ test("report errors identify the failed step without leaking provider payloads o
     assert.doesNotMatch(JSON.stringify(res.body), /secret/);
     if (status === 429) assert.equal(res.headers["Retry-After"], "32");
   }
+});
+test("truncated AI output returns a retryable response without blaming the posting", async () => {
+  const controller = createGenerateInterviewController({
+    validate: async () => ({ valid: true, errors: {}, analysis: { skillGaps: [], skillAnalysis: "complete" } }),
+    generate: async () => { throw new GenerationError("interview_report", "too_large", undefined, undefined, false, undefined, "output"); },
+    save: async () => assert.fail("failed reports must not be saved"),
+  });
+  const res = response();
+  await controller(request(), res);
+  assert.equal(res.statusCode, 502);
+  assert.equal(res.body.code, "too_large");
+  assert.equal(res.body.limit, "output");
+  assert.match(res.body.message, /retry with the same inputs/);
+  assert.doesNotMatch(res.body.message, /shorter job description/);
 });
 
 test("invalid AI assessment returns field errors without generating or saving", async () => {

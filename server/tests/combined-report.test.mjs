@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { generateInterviewReport } from "../src/services/ai.service.ts";
 import { validateInterviewInput } from "../src/services/interview-validation.service.ts";
-import { withRateLimitRecovery } from "../src/services/completion.ts";
+import { generationError, GenerationError, withRateLimitRecovery } from "../src/services/completion.ts";
 
 const input = { resume: "Sample", jobDescription: "Developer" };
 const rows = (kind, length) => Array.from({ length }, (_, i) => ({
@@ -108,6 +108,79 @@ test("a failed question batch retries once without recomputing skill gaps", asyn
   });
   assert.equal(calls, 2);
   assert.equal(result.technicalQuestions.length,10);
+});
+test("oversized question generation splits into two verified resume-only sections", async () => {
+  const candidate = { resume: "Planner. Built a task board.", jobDescription: "Developer. " + "Build and maintain scalable applications. ".repeat(500) };
+  for (const tooLarge of [
+    new GenerationError("interview_report", "too_large", undefined, undefined, false, undefined, "output"),
+    { status: 413 },
+    { status: 400, error: { error: { code: "context_length_exceeded" } } },
+  ]) {
+    const calls = [];
+    const draft = { ...report(), projects: [{ name: "Planner", excerpts: ["Built a task board."] }] };
+    const result = await generateInterviewReport(candidate, analysis, async (stage, prompt, data, shape) => {
+      assert.equal(stage, "interview_report");
+      assert.equal(data.resume, candidate.resume);
+      assert.equal("jobDescription" in data, false);
+      calls.push(Object.keys(shape.shape).sort());
+      if (calls.length === 1) throw tooLarge;
+      if (calls.length === 2) return JSON.stringify({ technicalQuestions: draft.technicalQuestions, projects: draft.projects });
+      assert.deepEqual(data.existingQuestions, draft.technicalQuestions.map(q => q.question));
+      return JSON.stringify({ behavioralQuestions: draft.behavioralQuestions });
+    });
+    assert.deepEqual(calls, [
+      ["behavioralQuestions", "projects", "technicalQuestions"],
+      ["projects", "technicalQuestions"],
+      ["behavioralQuestions"],
+    ]);
+    assert.deepEqual(result.technicalQuestions, draft.technicalQuestions);
+    assert.deepEqual(result.behavioralQuestions, draft.behavioralQuestions);
+    assert.deepEqual(result.projects, [{ name: "Planner", skillGaps: [] }]);
+    assert.deepEqual(result.preparationPlan, analysis.preparationPlan);
+  }
+});
+test("split question batches reject cross-section duplicates and do not split recursively", async () => {
+  const draft = report();
+  let calls = 0;
+  await assert.rejects(generateInterviewReport(input, analysis, async (_name, _prompt, _data, shape) => {
+    calls++;
+    if (calls === 1) throw { status: 413 };
+    if (calls === 2) return JSON.stringify(draft);
+    assert.deepEqual(Object.keys(shape.shape), ["behavioralQuestions"]);
+    return JSON.stringify({ behavioralQuestions: draft.technicalQuestions });
+  }), { reason: "invalid_output", detail: "duplicate_question" });
+  assert.equal(calls, 4);
+  calls = 0;
+  await assert.rejects(generateInterviewReport(input, analysis, async () => {
+    calls++;
+    throw { status: 413 };
+  }), { reason: "too_large", limit: "input" });
+  assert.equal(calls, 2);
+});
+test("an oversized plan repair can use the verified gaps without resending a long posting", async () => {
+  const candidate = { ...input, jobDescription: "Docker required. " + "Build scalable systems. ".repeat(500) };
+  const verified = { ...analysis, skillAnalysis: "complete", skillGaps: [{ skill: "Docker", priority: "required", reason: "Missing Docker." }] };
+  let calls = 0;
+  const result = await generateInterviewReport(candidate, verified, async (_, prompt, data, shape) => {
+    calls++;
+    if (calls === 1) return JSON.stringify(report());
+    assert.deepEqual(Object.keys(shape.shape), ["preparationPlan"]);
+    if (calls === 2) {
+      assert.equal(data.jobDescription, candidate.jobDescription);
+      throw { status: 413 };
+    }
+    assert.equal("jobDescription" in data, false);
+    assert.equal(data.skillGaps[0].skill, "Docker");
+    return JSON.stringify({ preparationPlan: plan("Docker") });
+  });
+  assert.equal(calls, 3);
+  assert.equal(result.preparationPlan[0].focus, "Docker");
+  assert.equal(result.technicalQuestions.length, 10);
+});
+test("provider input size and context errors identify the input limit", () => {
+  for (const error of [{ status: 413 }, { status: 400, error: { error: { code: "context_length_exceeded" } } }]) {
+    assert.equal(generationError("interview_report", error).limit, "input");
+  }
 });
 test("reject incomplete, extra, blank or repeated questions after one retry", async () => {
   const duplicate = report();
