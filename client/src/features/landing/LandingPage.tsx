@@ -297,8 +297,8 @@ export default function LandingPage() {
               )}
             </div>
             <div className={styles.chapters} role="group" aria-label="Report chapters" onFocus={() => setPaused(true)}>
-              {features.map(({ label }, i) => (
-                <button key={label} aria-pressed={chapter === i} onClick={() => selectChapter(i)}>{label}</button>
+              {features.map(({ label, color }, i) => (
+                <button key={label} className={color} aria-pressed={chapter === i} onClick={() => selectChapter(i)}>{label}</button>
               ))}
             </div>
             <article key={chapter} aria-labelledby="sample-heading" tabIndex={0}

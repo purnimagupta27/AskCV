@@ -69,18 +69,10 @@
   margin-bottom: clamp(32px, 5dvh, 48px);
 }
 .layout [role=group] button {
-  color: var(--feature-text, #111);
-  background: var(--feature-bg);
-  border-color: transparent;
   min-height: 44px;
   font-size: 14px;
 }
 .viewer[data-light=false] .layout [role=group] button:last-child { border-color: #787878; }
-.layout [role=group] button:hover { border-color: currentColor; }
-.layout [role=group] button[aria-pressed=true] {
-  box-shadow: 0 0 0 2px var(--paper), 0 0 0 4px var(--ink);
-}
-.layout [role=group] button:focus-visible { outline-offset: 6px; }
 .viewer .layout footer button:last-child { background: var(--ink); color: var(--paper); border-color: var(--ink); }
 .viewer .layout article {
   flex: 1;
