@@ -15,6 +15,14 @@ async function checkSamplePlayback(page) {
   await state(false);
   await story.evaluate(el => el.scrollIntoView({ behavior: "instant" }));
   await state(true);
+  const preview = story.getByRole("article");
+  const bounds = await preview.boundingBox();
+  await page.touchscreen.tap(bounds.x + bounds.width - 24, bounds.y + 12);
+  await story.getByRole("button", { name: "Behavioral", pressed: true }).waitFor();
+  await state(true);
+  await page.touchscreen.tap(bounds.x + 24, bounds.y + 12);
+  await story.getByRole("button", { name: "Technical", pressed: true }).waitFor();
+  await state(true);
   assert.equal(await pause.innerText(), "");
   assert.equal(await pause.locator("svg").count(), 1);
   assert.equal(await timer.evaluate(el => el.getAnimations()[0].effect.getTiming().duration), 6000);
@@ -49,9 +57,31 @@ async function checkSamplePlayback(page) {
   const fill = viewer.locator('[aria-current="step"] > span > span:last-child');
   assert.equal(await fill.evaluate(el => el.getAnimations()[0].effect.getTiming().duration), 6000);
   await fill.evaluate(el => el.getAnimations()[0].finish());
-  await viewer.getByText("Question 2 of 10").waitFor();
+  const current = viewer.locator("article > div:not([inert])");
+  const question = n => current.getByText(`Question ${n} of 10`, { exact: true }).waitFor();
+  await question(2);
+  await page.touchscreen.tap(366, 330);
+  await question(3);
+  assert.equal(await viewer.getAttribute("data-playing"), "true");
+  await viewer.getByRole("button", { name: "Pause report" }).click();
+  await page.touchscreen.tap(24, 330);
+  await question(2);
+  assert.equal(await viewer.getAttribute("data-playing"), "false");
+  assert.equal(await viewer.locator("article").getAttribute("data-backward"), "true");
+  await page.setViewportSize({ width: 1360, height: 844 });
+  await page.mouse.click(1310, 430);
+  await page.mouse.click(1310, 430);
+  await question(4);
+  await viewer.locator("article [inert]").waitFor({ state: "detached" });
+  assert.equal(await viewer.locator("article > div").count(), 1);
+  await page.mouse.click(40, 430);
+  await question(3);
+  await viewer.getByRole("button", { name: "Play report" }).click();
   await viewer.getByRole("button", { name: "Show answer" }).click();
   await viewer.getByRole("button", { name: "Play report" }).waitFor();
+  await current.getByText("Suggested answer").click();
+  await question(3);
+  await page.setViewportSize({ width: 390, height: 844 });
   await page.keyboard.press("Escape");
   await viewer.waitFor({ state: "detached" });
   await page.emulateMedia({ reducedMotion: "reduce" });
@@ -113,6 +143,7 @@ async function main() {
   try {
     const page = await browser.newPage({
       viewport: { width: 390, height: 844 },
+      hasTouch: true,
       reducedMotion: "reduce",
     });
     page.setDefaultTimeout(4000);
