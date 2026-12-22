@@ -1,6 +1,8 @@
 import { behavioralQuestionsPrompt, interviewReportPrompt, technicalQuestionsPrompt } from "../prompts/interview.prompt.js";
 import { z } from "zod";
-import { complete, batch, generationError, InvalidOutput, withRateLimitRecovery, type Complete } from "./completion.js";
+import { batch, generationError, InvalidOutput, type Complete } from "./completion.js";
+import { createProviderSession, runStage } from "./providers/fallback.js";
+import type { ProviderSession } from "./providers/provider.types.js";
 import { preparationSchema, type SkillAnalysis } from "./interview-validation.service.js";
 import { resumeTechnologyCheck } from "./skill-gaps.js";
 
@@ -196,10 +198,10 @@ async function buildQuestions(run: Complete, resume: string) {
 }
 
 export async function generateInterviewReport(
-  input: Input, analysis: SkillAnalysis, run: Complete = withRateLimitRecovery(complete),
+  input: Input, analysis: SkillAnalysis, runner: Complete | ProviderSession = createProviderSession(),
 ) {
-  const { projects, ...report } = await buildQuestions(run, input.resume);
-  const preparation = await finishPreparation(run, input, analysis);
+  const { projects, ...report } = await runStage(runner, "interview_report", run => buildQuestions(run, input.resume));
+  const preparation = await runStage(runner, "interview_report", run => finishPreparation(run, input, analysis));
   const detected = new Map<string, { name: string; skillGaps: SkillAnalysis["skillGaps"] }>();
   const resume = compact(input.resume);
   for (const item of projects) {

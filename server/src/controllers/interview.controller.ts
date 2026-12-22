@@ -4,7 +4,8 @@ import { generateInterviewReport } from "../services/ai.service.js";
 import { validateInterviewInput, type InputErrors } from "../services/interview-validation.service.js";
 import { InterviewReport } from "../models/interview.model.js";
 import type { AuthLocals } from "../types/auth.js";
-import { complete, generationError, withRateLimitRecovery } from "../services/completion.js";
+import { generationError } from "../services/completion.js";
+import { createProviderSession } from "../services/providers/fallback.js";
 
 function reportFailure(res: Response<unknown, AuthLocals>, error: unknown, stage: string) {
     const failure = generationError(stage, error);
@@ -52,7 +53,7 @@ export function createGenerateInterviewController(services: {
         return rejectInput(res, error.errors);
     }
     const { resumeText, jobDescription } = input;
-    const run = withRateLimitRecovery(complete);
+    const run = createProviderSession();
     let validation: Awaited<ReturnType<typeof services.validate>>;
     try {
         validation = await services.validate({ resumeText, jobDescription }, run);
