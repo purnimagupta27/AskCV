@@ -6,13 +6,13 @@ import { SignOutButton } from "../auth/components/SignOutButton";
 import { useAppSelector } from "../../utils/auth-store";
 import styles from "./LandingPage.module.css";
 
-import { ReportStory } from "../interview/ReportStory";
+import { ReportChapter, ReportStory } from "../interview/ReportStory";
 import { sampleJob, sampleReport, sampleResume } from "./sampleReport";
 
-const { matchScore, technicalQuestions, behavioralQuestions, skillGaps, preparationPlan } = sampleReport;
+const { matchScore } = sampleReport;
 const features = [
-  { label: "Technical", title: "Technical questions", detail: "Explain how you built a feature, what broke and how you checked your fix.", color: styles.lavender, questions: technicalQuestions },
-  { label: "Behavioral", title: "Behavioral questions", detail: "Use real decisions from your experience to talk about feedback and teamwork.", color: styles.lime, questions: behavioralQuestions },
+  { label: "Technical", title: "Technical questions", detail: "Explain how you built a feature, what broke and how you checked your fix.", color: styles.lavender },
+  { label: "Behavioral", title: "Behavioral questions", detail: "Use real decisions from your experience to talk about feedback and teamwork.", color: styles.lime },
   { label: "Skill gaps", title: "Skill gap analysis", detail: "Find the skills the job calls for that your resume doesn't mention.", color: styles.mint },
   { label: "Prep plan", title: "Daily prep plan", detail: "Turn those gaps into seven days of practice with a way to check your work.", color: styles.black },
 ];
@@ -175,7 +175,6 @@ export default function LandingPage() {
   );
   const [fullScreen, setFullScreen] = useState<number | null>(null);
   const [chapter, setChapter] = useState(0);
-  const current = features[chapter];
   const last = chapter === features.length - 1;
   const { story, paused, setPaused, enabled, playing } = useSamplePlayback();
 
@@ -314,44 +313,7 @@ export default function LandingPage() {
                 else setChapter((chapter + 1) % features.length);
               }}
               onScroll={() => setPaused(true)}>
-              <div>
-                {current.questions && (
-                  <>
-                    <h3 id="sample-heading">{current.questions.length} {current.label.toLowerCase()} questions</h3>
-                    <p>Try answering aloud, then compare your approach with the sample.</p>
-                    {current.questions.map(({ question, intention, answer }, index) => (
-                      <details name="sample-questions" key={question} open={index === 0} className={styles.lesson}>
-                        <summary>
-                          <span>{String(index + 1).padStart(2, "0")}</span>
-                          {question}
-                        </summary>
-                        <p><strong>What it tests</strong>{intention}</p>
-                        <p><strong>Sample answer</strong>{answer}</p>
-                      </details>
-                    ))}
-                  </>
-                )}
-                {chapter === 2 && (
-                  <>
-                    <h3 id="sample-heading">{skillGaps.length} skills missing from the resume</h3>
-                    {skillGaps.map(({ skill, reason }) => (
-                      <p key={skill} className={styles.gap}><strong>{skill}</strong>{reason}</p>
-                    ))}
-                  </>
-                )}
-                {chapter === 3 && (
-                  <>
-                    <h3 id="sample-heading">{preparationPlan.length}-day preparation plan</h3>
-                    <p>Use the task planner to practice testing, accessibility and TypeScript.</p>
-                    {preparationPlan.map(({ day, focus, tasks }) => (
-                      <details key={day} name="sample-days" open={day === 1} className={styles.lesson}>
-                        <summary><span>Day {day}</span>{focus}</summary>
-                        <ul>{tasks.map(task => <li key={task}>{task}</li>)}</ul>
-                      </details>
-                    ))}
-                  </>
-                )}
-              </div>
+              <ReportChapter report={sampleReport} chapter={chapter} headingId="sample-heading" sample />
             </article>
             <div className={styles.controls} onFocus={() => setPaused(true)}>
               <button disabled={chapter === 0} onClick={() => changeChapter(chapter - 1)}>Back</button>
