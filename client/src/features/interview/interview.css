@@ -129,7 +129,13 @@
   letter-spacing: -.02em;
 }
 .cv-includes li { text-align: left; gap: 9px; }
-.cv-includes svg { flex-shrink: 0; color: #111; border-radius: 9px; padding: 6px; }
+.cv-includes svg {
+  flex-shrink: 0;
+  background: var(--feature-bg);
+  color: var(--feature-text, #111);
+  border-radius: 9px;
+  padding: 6px;
+}
 @media (max-width: 860px) {
   .cv-includes { display: grid; grid-template-columns: 1fr 1fr; max-width: 480px; }
 }

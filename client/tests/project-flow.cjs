@@ -231,6 +231,16 @@ async function main() {
     signed = true;
     await page.goto(base + "/interview");
     await page.locator("textarea").waitFor();
+    const featureIcons = page.getByRole("list", { name: "Included in your report" }).locator("svg");
+    assert.deepEqual(await featureIcons.evaluateAll(icons => icons.map(icon => {
+      const style = getComputedStyle(icon);
+      return [style.backgroundColor, style.color];
+    })), [
+      ["rgb(196, 154, 245)", "rgb(17, 17, 17)"],
+      ["rgb(242, 250, 145)", "rgb(17, 17, 17)"],
+      ["rgb(101, 203, 165)", "rgb(17, 17, 17)"],
+      ["rgb(17, 17, 17)", "rgb(255, 255, 255)"],
+    ]);
     assert.equal(await page.getByRole("radio").count(), 0);
     const upload = page.getByRole("button", { name: "Upload resume" });
     await page.getByLabel("Generate interview report").click();
