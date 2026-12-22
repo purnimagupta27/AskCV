@@ -35,7 +35,7 @@
   width: 100%;
   height: 100%;
   padding-block: max(12px, env(safe-area-inset-top), 4dvh) max(16px, env(safe-area-inset-bottom), 4dvh);
-  padding-inline: max(16px, env(safe-area-inset-left), 4vw) max(16px, env(safe-area-inset-right), 4vw);
+  padding-inline: max(20px, env(safe-area-inset-left), 5.5vw) max(20px, env(safe-area-inset-right), 5.5vw);
   background: transparent;
   border-radius: 0;
 }
@@ -64,7 +64,10 @@
   padding: 0;
 }
 .tools button:hover { color: var(--accent); }
-.layout [role=group] { gap: clamp(8px, 1vw, 16px); }
+.layout [role=group] {
+  gap: clamp(8px, 1vw, 16px);
+  margin-bottom: clamp(32px, 5dvh, 48px);
+}
 .layout [role=group] button {
   color: var(--feature-text, #111);
   background: var(--feature-bg);
@@ -113,7 +116,7 @@
   .tools { flex-wrap: wrap; margin-bottom: 24px; }
   .tools > div { order: -1; flex-basis: 100%; margin: 0 0 6px; }
   .tools > span { margin-right: auto; font-size: 13px; }
-  .viewer .layout [role=group] { margin-bottom: 18px; }
+  .viewer .layout [role=group] { margin-bottom: 26px; }
   .layout [role=group] button { font-size: 13px; min-height: 40px; }
   .viewer .layout footer { padding-top: 12px; margin-top: 12px; }
 }
