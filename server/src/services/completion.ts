@@ -77,19 +77,19 @@ export function generationError(stage: string, error: unknown) {
   return new GenerationError(stage, detail ? "invalid_output" : "provider", status, undefined, false, detail);
 }
 
+type Stage = "input_validation" | "interview_report";
 export type Complete = (
-  name: string,
+  name: Stage,
   instruction: string,
   data: unknown,
   shape: z.ZodType,
 ) => Promise<string>;
 
-// A sole configured provider keeps the existing bounded retry budget.
+// Share a bounded retry budget across both stages of one report.
 // Retry only the throttled call, without spending an output-validation attempt.
 export function withRateLimitRecovery(
   run: Complete,
   sleep = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms)),
-  retryTransport = true,
 ): Complete {
   let waitedMs = 0;
   let retriedTransient = false;
@@ -114,7 +114,6 @@ export function withRateLimitRecovery(
             }
           }
         }
-        if (!retryTransport) throw failure;
         const transient = failure.reason === "timeout" || failure.reason === "connection" ||
           [500, 502, 503, 504].includes(failure.status ?? 0);
         if (transient && !retriedTransient) {
@@ -140,7 +139,7 @@ export function withRateLimitRecovery(
 
 export async function batch<T>(
   run: Complete,
-  name: string,
+  name: Stage,
   prompt: string,
   data: unknown,
   shape: z.ZodType,

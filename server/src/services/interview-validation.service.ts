@@ -1,6 +1,5 @@
 import { batch, InvalidOutput, type Complete } from "./completion.js";
-import { createProviderSession, runStage } from "./providers/fallback.js";
-import type { ProviderSession } from "./providers/provider.types.js";
+import { createGroqCompletion } from "./groq.js";
 import { z } from "zod";
 import { interviewValidationPrompt } from "../prompts/interview-validation.prompt.js";
 import { skillEvidencePrompt } from "../prompts/skill-evidence.prompt.js";
@@ -34,12 +33,8 @@ export type InputAssessment =
 
 export async function validateInterviewInput(
   input: InterviewInput,
-  runner: Complete | ProviderSession = createProviderSession(),
+  run: Complete = createGroqCompletion(),
 ): Promise<InputAssessment> {
-  return runStage(runner, "input_validation", run => assessInput(input, run));
-}
-
-function assessInput(input: InterviewInput, run: Complete): Promise<InputAssessment> {
   const data = { resume: input.resumeText, jobDescription: input.jobDescription };
   return batch(run, "input_validation", interviewValidationPrompt + "\n" + skillEvidencePrompt,
     data, assessmentSchema, raw => {

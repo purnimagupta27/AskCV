@@ -5,7 +5,7 @@ import { validateInterviewInput, type InputErrors } from "../services/interview-
 import { InterviewReport } from "../models/interview.model.js";
 import type { AuthLocals } from "../types/auth.js";
 import { generationError } from "../services/completion.js";
-import { createProviderSession } from "../services/providers/fallback.js";
+import { createGroqCompletion } from "../services/groq.js";
 
 function reportFailure(res: Response<unknown, AuthLocals>, error: unknown, stage: string) {
     const failure = generationError(stage, error);
@@ -53,7 +53,7 @@ export function createGenerateInterviewController(services: {
         return rejectInput(res, error.errors);
     }
     const { resumeText, jobDescription } = input;
-    const run = createProviderSession();
+    const run = createGroqCompletion();
     let validation: Awaited<ReturnType<typeof services.validate>>;
     try {
         validation = await services.validate({ resumeText, jobDescription }, run);
