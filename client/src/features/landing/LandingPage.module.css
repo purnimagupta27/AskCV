@@ -171,19 +171,43 @@
 .black svg { background: white; color: #111; }
 .page .closing {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 28px;
-  padding: clamp(28px, 4vw, 52px);
-  border-radius: 16px;
-  background: #111;
-  color: white;
+  flex-direction: column;
+  align-items: flex-start;
+  text-align: left;
+  gap: 0;
+  padding: clamp(32px, 4vw, 48px);
+  border-radius: 18px;
+  background: #141414;
+  color: #fff;
 }
-.closing h2 { max-width: 22ch; font-size: clamp(32px, 3.5vw, 50px); text-wrap: balance; }
-.closing p { margin-top: 14px; color: #ddd; line-height: 1.5; text-wrap: pretty; }
-.closing .primary { flex-shrink: 0; background: #f2fa91; color: #111; }
-.closing .primary:hover { background: white; }
-.closing .primary:focus-visible { outline-color: #f2fa91; }
+.closing h2 {
+  max-width: 24ch;
+  font-size: clamp(28px, 3vw, 40px);
+  line-height: 1.12;
+  letter-spacing: -0.035em;
+  color: #fff;
+  text-wrap: balance;
+}
+.closing p {
+  max-width: 56ch;
+  margin-top: 14px;
+  color: #b5b5b5;
+  font-size: 16px;
+  line-height: 1.55;
+  text-wrap: pretty;
+}
+.closing .primary {
+  margin-top: 28px;
+  flex-shrink: 0;
+  background: #f2fa91;
+  border-color: #f2fa91;
+  color: #111;
+  border-radius: 999px;
+  transition: background-color .18s ease, transform .12s ease;
+}
+.closing .primary:hover { background: #f8fdc2; border-color: #f8fdc2; }
+.closing .primary:active { transform: scale(.98); }
+.closing .primary:focus-visible { outline: 2px solid #f2fa91; outline-offset: 3px; }
 .how ol { list-style: none; padding: 0; margin-top: 40px; grid-template-columns: repeat(3,1fr); gap: 32px; }
 .how li + li { border-left: 1px solid #ddd; padding-left: 32px; }
 .how li span { font-size: 52px; letter-spacing: -.07em; font-weight: 500; }
@@ -282,7 +306,9 @@
   .cards { margin-top: 28px; }
   .page footer { flex-direction: column; gap: 16px; }
   .page footer nav { gap: 14px; flex-wrap: wrap; justify-content: center; }
-  .page .closing { flex-direction: column; text-align: center; gap: 22px; padding: 32px 20px; }
+  .page .closing { align-items: flex-start; text-align: left; padding: 32px 24px; }
+  .closing p { font-size: 15px; }
+  .closing .primary { margin-top: 24px; }
 }
 
 @media (max-width: 880px) {
@@ -404,6 +430,71 @@
   color: inherit;
   font-size: 13px;
   font-weight: 600;
+}
+.sampleShowcase {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+}
+.sampleHeader small {
+  display: block;
+  text-transform: uppercase;
+  font-weight: 600;
+  letter-spacing: .14em;
+  color: #555;
+  margin-bottom: 12px;
+}
+.sampleInputs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  margin-top: 24px;
+}
+.sampleInputs > div {
+  background: #f7f7f4;
+  border: 1px solid #e5e7e5;
+  border-radius: 14px;
+  padding: 18px 20px;
+}
+.sampleInputs b {
+  display: block;
+  font-size: 13.5px;
+  font-weight: 650;
+  color: #111;
+  margin-bottom: 6px;
+}
+.sampleInputs p {
+  font-size: 14.5px;
+  line-height: 1.55;
+  color: #555;
+}
+.sampleFrame {
+  scroll-margin-top: 24px;
+}
+:global(html):has(.sampleModal[open]) {
+  overflow: hidden;
+}
+.sampleModal {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: #faf9f6;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.sampleModal::backdrop {
+  background: #faf9f6;
+}
+@media (max-width: 720px) {
+  .sampleInputs {
+    grid-template-columns: 1fr;
+  }
 }
 @media (max-width: 510px) {
   .playback { gap: 8px; }

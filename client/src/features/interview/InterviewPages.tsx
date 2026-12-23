@@ -7,7 +7,7 @@ import { useAppSelector } from "../../utils/auth-store";
 import { ProfileMenu } from "../auth/components/ProfileMenu";
 import "./interview.css";
 
-import { ReportStory } from "./ReportStory";
+import { ReportWorkspace } from "./ReportWorkspace";
 import { reportsApi, roleFromPosting, type Report } from "./reports";
 import { ReportDialog } from "./ReportDialog";
 
@@ -30,10 +30,10 @@ export function InterviewLayout() {
   if (!user) return <Navigate to="/" replace />;
   if (preparing || library) return (
     <div className={landing.page + " cv-prepare"}>
-      <header className={landing.bar}>
+      <header className={landing.bar + (library ? " cv-library-bar" : "")}>
         <div className={landing.identity}><Link to="/interview">AskCV.</Link></div>
         <nav aria-label="Main">
-          {library ? <Link to="/interview">New report</Link> : <Link to="/interview/reports">My Reports</Link>}
+          {!library && <Link to="/interview/reports">My Reports</Link>}
           <ProfileMenu key={user.id} user={user} />
         </nav>
       </header>
@@ -131,10 +131,10 @@ export function InterviewInput() {
 
   return (
     <main className="cv-input">
-      <title>Prepare for your interview | AskCV</title>
+      <title>Know what to prepare for | AskCV</title>
       <div className={landing.hero + " cv-intro"}>
-        <h1>Prepare for your next interview.</h1>
-        <p>Upload your resume and paste the job description for a personalized interview report.</p>
+        <h1>Know what to prepare for.</h1>
+        <p>Get interview questions based on your resume, identify missing skills, and build your preparation plan.</p>
       </div>
       <form ref={form} onSubmit={submit} aria-busy={busy}>
         <div className="cv-composer"
@@ -272,7 +272,7 @@ function ReportView({ initial, fresh = false }: { initial: Report; fresh?: boole
   const bookmark = { saved: !!report.isSaved, open: () => setSaving(true) };
   return (
     <>
-      <ReportStory report={report} bookmark={bookmark}
+      <ReportWorkspace report={report} fresh={fresh} bookmark={bookmark}
         onClose={() => navigate(fresh ? "/interview" : "/interview/reports", { replace: true })} />
       {saving && <ReportDialog report={report} onCancel={() => setSaving(false)}
         onDone={info => {
