@@ -41,7 +41,7 @@ export function ReportDialog({ report, rename = false, onDone, onCancel }: {
   return <dialog className={styles.dialog} ref={dialog} aria-labelledby="report-dialog-title"
     onCancel={e => { e.preventDefault(); if (!busy) onCancel(); }}>
     <form onSubmit={e => { e.preventDefault(); void submit(); }}>
-      <h2 id="report-dialog-title">{rename ? "Rename report" : "Save to My Reports"}</h2>
+      <h3 id="report-dialog-title">{rename ? "Rename report" : "Save to My Reports"}</h3>
       {!rename && <label>Target role
         <input required maxLength={100} disabled={busy} value={role} placeholder="e.g. Frontend Developer"
           onChange={e => setRole(e.target.value)} />

@@ -176,6 +176,12 @@ async function main() {
     const records = new Map();
     let failSave = true;
     let signed = false;
+    let photo = null;
+    await page.route("https://example.com/photo", r => r.fulfill({
+      contentType: "image/svg+xml",
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40"><circle cx="20" cy="20" r="20"/></svg>',
+    }));
+    await page.route("https://example.com/broken", r => r.abort());
     const errors = [];
     page.on("pageerror", (e) => errors.push(e.message));
     await page.route("**/api/**", (r) => {
@@ -193,11 +199,15 @@ async function main() {
           },
         });
       if (request.method() === "OPTIONS") return reply({});
+      if (url.endsWith("/sign-out")) {
+        signed = false;
+        return reply({ success: true });
+      }
       if (url.includes("/auth/"))
         return reply(
           signed
             ? {
-                user: { id: "1", email: "test@example.com", name: "Test" },
+                user: { id: "1", email: "test@example.com", name: "Test", image: photo },
                 session: { id: "1", userId: "1", expiresAt: "2099-01-01T00:00:00Z" },
               }
             : null,
@@ -250,9 +260,37 @@ async function main() {
     await popup.getByText("Google sign-in didn't finish").waitFor();
     await close.click();
     await page.waitForURL(base + "/");
+    const logo = page.locator("header").getByRole("link", {name:"AskCV.",exact:true});
+    await logo.click();
+    assert.equal(new URL(page.url()).pathname, "/");
     signed = true;
+    const account = page.getByRole("button", { name: "Account menu" });
+    const signOut = page.getByRole("button", { name: "Sign out", exact: true });
+    await page.goto(base + "/");
+    await account.getByText("T", {exact:true}).or(account.filter({hasText:"T"})).first().waitFor();
+    assert.equal(await signOut.count(), 0);
+    assert.equal(Math.round((await account.boundingBox()).width), 36);
+    await account.click();
+    await page.getByText("test@example.com", {exact:true}).waitFor();
+    await page.getByText("Test", {exact:true}).waitFor();
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Escape");
+    assert.equal(await account.getAttribute("aria-expanded"), "false");
+    assert.ok(await account.evaluate(el => el === document.activeElement));
+    await logo.click();
+    await page.waitForURL(base + "/interview");
+    await page.getByRole("link",{name:"My Reports",exact:true}).click();
+    await page.waitForURL(base + "/interview/reports");
+    await logo.click();
+    await page.waitForURL(base + "/interview");
+    photo = "https://example.com/photo";
     await page.goto(base + "/interview");
     await page.locator("textarea").waitFor();
+    await account.locator("img").evaluate(img => img.decode());
+    await account.click();
+    await signOut.waitFor();
+    await page.locator("textarea").click();
+    await signOut.waitFor({state:"hidden"});
     const featureIcons = page.getByRole("list", { name: "Included in your report" }).locator("svg");
     assert.deepEqual(await featureIcons.evaluateAll(icons => icons.map(icon => {
       const style = getComputedStyle(icon);
@@ -417,6 +455,17 @@ async function main() {
     assert.equal(calls,4);
     assert.deepEqual(extraRequests, []);
     assert.equal(await popup.count(), 0);
+    photo = "https://example.com/broken";
+    await page.setViewportSize({width:320,height:844});
+    await page.reload();
+    await account.filter({hasText:"T"}).waitFor();
+    await account.click();
+    const bounds = await signOut.boundingBox();
+    assert.ok(bounds.x >= 0 && bounds.x + bounds.width <= 320);
+    await signOut.click();
+    await page.waitForURL(base + "/");
+    await page.getByRole("button", {name:"Log in",exact:true}).first().waitFor();
+    assert.equal(signed, false);
     assert.deepEqual(errors, []);
   } finally {
     await browser.close();

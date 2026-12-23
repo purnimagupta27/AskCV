@@ -20,7 +20,7 @@ export function MyReports() {
   return <main className={styles.dashboard}>
     <title>My Reports | AskCV</title>
     <div className={styles.heading}>
-      <h1>My Reports</h1>
+      <h2>My Reports</h2>
       <label className={styles.search}>
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
           <circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/>
@@ -120,7 +120,7 @@ function ReportCards({ query, clear }: { query: string; clear: () => void }) {
           else setBefore(page.next);
         }}>Load more</button>
       : !page.items.length && <div className={styles.empty}>
-        <h2>{query ? "No matching reports" : "No saved reports yet"}</h2>
+        <h3>{query ? "No matching reports" : "No saved reports yet"}</h3>
         {query ? <button onClick={clear}>Clear search</button> : <>
           <p>Choose Save Report after generating a report to find it here.</p>
           <Link to="/interview">Generate Report</Link>

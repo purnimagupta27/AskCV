@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { InvalidOutput } from "./completion.js";
+import { cleanPosting, professionalLabel, professionalSkills } from "./professional-skills.js";
 
 const level = z.enum(["related", "listed", "applied", "advanced"]);
 const evidence = z.object({
@@ -278,10 +279,14 @@ function positive(text: string) {
     .test(text.replace(/\b(machine|deep|reinforcement|transfer) learning\b/gi, ""));
 }
 
-function resumeMatcher(resume: string) {
+function positiveResume(resume: string) {
   const clauses = resume.replace(/https?:\/\/\S+/gi, " ").split(/\r?\n|(?<=[.!?;])\s+|\s+(?:but\b|(?=without\b|not\b|no\b))/i)
     .map(compact).filter(positive);
-  const text = clauses.join("\n");
+  return clauses.join("\n");
+}
+
+function resumeMatcher(resume: string) {
+  const text = positiveResume(resume);
   const known = new Set<string>();
   for (const term of technologies) if (mentions(text, term)) known.add(skillKey(term));
   if (/\bSELECT\s+(?:\*|[\w., ]{1,100})\s+FROM\s+\w+/u.test(text)) known.add("sql");
@@ -384,12 +389,16 @@ function supplement(input: Input, verified: Requirement[], basics: Requirement[]
 }
 
 export function compareSkills(raw: unknown, input: Input, recoverQuotes = false) {
+  input = { ...input, jobDescription: cleanPosting(input.jobDescription) };
+  const professional = professionalSkills(input.jobDescription, positiveResume(input.resume));
   const rows = z.object({ requirements: z.array(parsedRequirement) }).parse(raw).requirements;
   const verified: Requirement[] = [];
   const present = resumeMatcher(input.resume);
   const basics = basicRequirements(input);
   for (const req of rows) {
     if (nonTechnical(req.skill)) continue;
+    // Prefer the same independently checked evidence on every run.
+    if (professional.has(professionalLabel(req.skill) ?? "")) continue;
     if (recoverQuotes) {
       // Filter before supplementing so an invented row cannot hide a real JD skill.
       try {
@@ -410,5 +419,13 @@ export function compareSkills(raw: unknown, input: Input, recoverQuotes = false)
   }
   const extra = supplement(input, verified, basics);
   const result = scoreSkills({ requirements: [...verified, ...basics, ...extra] }, input);
-  return { ...result, partial: !verified.length && result.count > 0 };
+  const localOnly = !verified.length && result.count > 0;
+  for (const { skill, jobQuote, priority, matched } of professional.values()) {
+    if (matched) continue;
+    const req: Requirement = { skill, jobQuote, priority, target: "applied", evidence: [], example: "" };
+    const { rank, distance, req: source, local, ...gap } = assess(req);
+    result.overview.push({ ...gap, reason: gapReason(source, local, result.overview.length, "") });
+  }
+  result.overview.sort((a,b) => importance[b.priority] - importance[a.priority]);
+  return { ...result, count: result.count + professional.size, partial: localOnly || (!rows.length && professional.size > 0), professionalCount: professional.size };
 }

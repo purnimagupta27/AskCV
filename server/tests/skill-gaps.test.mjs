@@ -279,3 +279,43 @@ test("reject invented requirements and unsupported resume quotes", () => {
     { evidence: [evidence("Built a SQL app.", "applied")] },
   ]) assert.throws(() => assess(requirement("SQL", fields)));
 });
+
+test("accounting gaps survive glued job tags and empty model output", () => {
+  const data = {
+    resume: "TallyPrime, Microsoft Excel, financial reporting, petty cash management, bank reconciliation, GST returns, bookkeeping, general ledger and journal entries, TDS calculations.",
+    jobDescription: `Prepare financial reports using Tally & Excel
+Manage petty cash system
+Conduct bank reconciliations monthly
+Input vouchers accurately into ledger
+Process sales, purchase entries & GST returns
+Perks and benefits
+Health insurance, Travel allowance, Over time allowance
+Role: Accountant / Accounts Executive
+Industry Type: Engineering & Construction
+Department: Finance & Accounting
+Employment Type: Full Time, Permanent
+Role Category: Accounting & Taxation
+Education
+UG: B.Com in Accounting
+Key Skills
+Skills highlighted with ‘‘ are preferred keyskills
+Tally
+GSTBank ReconciliationPetty CashPurchase EntryVoucher EntrySales EntryMaintain Day BookLedger PostingBook KeepingCash VoucherCash HandlingPetty Cash BookGeneral AccountingTDSTaxationHindiEnglishPunjabi`,
+  };
+  for (const requirements of [[], [requirement("Tally", {jobQuote: "Tally"})]]) {
+    const gaps = compareSkills({requirements}, data).overview;
+    assert.deepEqual(gaps.map(g => g.skill.toLowerCase()).sort(),
+      ["cash vouchers", "day book maintenance", "purchase entries", "sales entries", "voucher entry"]);
+  }
+});
+
+test("legal gaps remain stable when the model omits requirements", () => {
+  const data = {
+    resume: "Drafted contracts and researched case law.",
+    jobDescription: "Required: contract drafting, contract review, legal research and due diligence.",
+  };
+  for (const requirements of [[], [requirement("contract review", {jobQuote: "contract review"})]]) {
+    assert.deepEqual(compareSkills({requirements}, data).overview.map(g => g.skill),
+      ["contract review", "due diligence"]);
+  }
+});

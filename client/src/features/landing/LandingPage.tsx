@@ -86,10 +86,10 @@ function Arrow() {
   );
 }
 
-function Wordmark() {
+function Wordmark({ signedIn }: { signedIn: boolean }) {
   return (
     <div className={styles.identity}>
-      <a href="#top">AskCV.</a>
+      {signedIn ? <Link to="/interview">AskCV.</Link> : <a href="#top">AskCV.</a>}
     </div>
   );
 }
@@ -211,7 +211,7 @@ export default function LandingPage() {
     <div className={styles.page} id="top">
       <title>AskCV | Personalized interview preparation</title>
       <header className={styles.bar}>
-        <Wordmark />
+        <Wordmark signedIn={!!user} />
         <nav aria-label="Main">
           {user ? <ProfileMenu key={user.id} user={user} /> : (
             <button className={styles.primary} disabled={disabled} onClick={signIn}>
@@ -359,7 +359,7 @@ export default function LandingPage() {
         </section>
       </main>
       <footer className={styles.bar}>
-        <Wordmark />
+        <Wordmark signedIn={!!user} />
         <nav aria-label="Footer">
           <a href="#features">Features</a>
           <a href="#sample">Sample report</a>

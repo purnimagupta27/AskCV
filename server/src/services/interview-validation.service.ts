@@ -4,6 +4,7 @@ import { z } from "zod";
 import { compatibilityPrompt, interviewValidationPrompt } from "../prompts/interview-validation.prompt.js";
 import { skillEvidencePrompt } from "../prompts/skill-evidence.prompt.js";
 import { compareSkills, skillEvidenceSchema } from "./skill-gaps.js";
+import { cleanPosting } from "./professional-skills.js";
 
 const fieldSchema = z.object({ valid: z.boolean(), reason: z.string() });
 const matchScore = z.number().describe("Percentage from 0 to 100.");
@@ -35,7 +36,7 @@ export async function validateInterviewInput(
   input: InterviewInput,
   run: Complete = createGroqCompletion(),
 ): Promise<InputAssessment> {
-  const data = { resume: input.resumeText, jobDescription: input.jobDescription };
+  const data = { resume: input.resumeText, jobDescription: cleanPosting(input.jobDescription) };
   let compatible: z.infer<typeof readableAssessment> | undefined;
   function assess(raw: unknown, recovery?: "local" | "quotes"): InputAssessment {
     // Never coerce "false" or infer compatibility from matching keywords.
@@ -55,13 +56,13 @@ export async function validateInterviewInput(
     // compareSkills validates every row and quote, including recovered provider output.
     const skills = compareSkills(recovery === "local" ? { requirements: [] } : assessment.skillEvidence,
       data, recovery === "quotes");
-    if (skills.partial && !recovery) throw new InvalidOutput("empty_skill_extraction");
+    if (skills.partial && !recovery && !skills.professionalCount) throw new InvalidOutput("empty_skill_extraction");
     const score = matchScore.safeParse(assessment.matchScore);
     return {
       valid: true, errors: {},
       analysis: {
         skillGaps: skills.overview,
-        skillAnalysis: recovery ? (skills.count ? "partial" : "unavailable")
+        skillAnalysis: recovery || skills.partial ? (skills.count ? "partial" : "unavailable")
           : skills.count ? "complete" : "unspecified",
         matchScore: score.success ? score.data : null,
       },
