@@ -52,7 +52,7 @@ export async function readResumeInput(req: Request) {
   const resumeText = pages.join("\n").trim();
   if (!resumeText) {
     throw new InputError({
-      resume: "This PDF has no extractable text. Upload a text-based resume PDF.",
+      resume: "This doesn't look like a readable resume. This PDF has no extractable text — please upload a text-based resume PDF.",
     });
   }
 

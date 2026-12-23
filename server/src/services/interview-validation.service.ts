@@ -47,7 +47,7 @@ export async function validateInterviewInput(
     const errors: InputErrors = {};
     if (!assessment.resume.valid) {
       errors.resume = assessment.resume.reason?.trim().slice(0, 200) ||
-        "Add your education, skills, experience, or projects to the resume.";
+        "This file doesn't appear to be a resume. Please upload a resume or CV as a PDF.";
     }
     if (!assessment.jobDescription.valid) {
       errors.jobDescription = assessment.jobDescription.reason?.trim().slice(0, 200) ||

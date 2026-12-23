@@ -32,10 +32,13 @@
 }
 .viewer::backdrop { background: var(--paper); }
 .viewer .layout {
+  box-sizing: border-box;
   width: 100%;
+  max-width: 960px;
   height: 100%;
+  margin-inline: auto;
   padding-block: max(12px, env(safe-area-inset-top), 4dvh) max(16px, env(safe-area-inset-bottom), 4dvh);
-  padding-inline: max(20px, env(safe-area-inset-left), 5.5vw) max(20px, env(safe-area-inset-right), 5.5vw);
+  padding-inline: max(20px, env(safe-area-inset-left), 4vw) max(20px, env(safe-area-inset-right), 4vw);
   background: transparent;
   border-radius: 0;
 }
