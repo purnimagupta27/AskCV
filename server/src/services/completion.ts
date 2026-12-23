@@ -3,6 +3,7 @@ import { z } from "zod";
 
 // These codes may be logged or sent to the client. Never include model output.
 const corrections = {
+  compatibility_evidence: "Provide exact supporting excerpts from both documents or classify as unrelated if there is no professional link.",
   invalid_json: "Return a complete JSON object without markdown.",
   schema_mismatch: "Supply all required fields with the exact types and enum values.",
   provider_schema_rejection: "Use the supplied JSON schema exactly.",

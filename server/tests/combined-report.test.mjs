@@ -1,3 +1,4 @@
+import { connection } from "./compatibility.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { generateInterviewReport } from "../src/services/ai.service.ts";
@@ -31,7 +32,7 @@ test("two stages use verified hard skill gaps to generate the preparation plan",
         target: "applied", evidence: [],
       }));
       return JSON.stringify({resume: {valid:true, reason:""}, jobDescription: {valid:true, reason:""},
-        skillEvidence: {requirements}, matchScore: 70});
+        compatibility: connection("Node.js","JavaScript"), skillEvidence: {requirements}, matchScore: 70});
     }
     assert.deepEqual(data, { resume: candidate.resume, skillGaps: [{skill:"Docker",priority:"required",day:1},{skill:"AWS",priority:"preferred",day:2}] });
     assert.doesNotMatch(prompt, /job description|target role|Docker|AWS/i);

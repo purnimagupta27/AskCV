@@ -1,3 +1,4 @@
+import { connection } from "./compatibility.mjs";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { validateInterviewInput } from "../src/services/interview-validation.service.ts";
@@ -11,6 +12,7 @@ const requirement = (skill, jobQuote, extra = {}) => ({
   skill, jobQuote, example: "", priority: "required", target: "applied", evidence: [], ...extra,
 });
 const validFields = {
+  compatibility: connection("React","React"),
   matchScore: 75,
   resume: { valid: true, reason: "" },
   jobDescription: { valid: true, reason: "" },
@@ -26,7 +28,7 @@ test("validates both documents and extracts verified gaps in one request", async
   const result = await validateInterviewInput(input, async (stage, prompt, data, schema) => {
     requests.push(stage);
     assert.deepEqual(data, { resume: input.resumeText, jobDescription: input.jobDescription });
-    assert.deepEqual(Object.keys(schema.shape), ["resume", "jobDescription", "skillEvidence", "matchScore"]);
+    assert.deepEqual(Object.keys(schema.shape), ["resume", "jobDescription", "compatibility", "skillEvidence", "matchScore"]);
     assert.match(prompt, /career switches with relevant evidence/);
     assert.match(prompt, /any profession/i);
     assert.doesNotMatch(prompt, /report only missing skills/i);
@@ -46,7 +48,7 @@ test("formatting differences and known aliases recover the original posting text
   let calls = 0;
   const result = await validateInterviewInput(candidate, async () => {
     calls++;
-    return JSON.stringify({...validFields, skillEvidence:{requirements}});
+    return JSON.stringify({...validFields, compatibility: connection("NodeJS","Node.js"), skillEvidence:{requirements}});
   });
   assert.equal(calls,1);
   assert.deepEqual(result.analysis.skillGaps.map(g => [g.skill,g.jobQuote]), [["React",candidate.jobDescription]]);
@@ -58,7 +60,7 @@ test("a paraphrased resume quote cannot block a skill independently matched in t
     requirement("Docker", "Docker"),
   ];
   const result = await validateInterviewInput({...input,jobDescription:"JavaScript and Docker required."},
-    reply({...validFields,skillEvidence:{requirements}}));
+    reply({...validFields,compatibility:connection("Node.js","JavaScript"),skillEvidence:{requirements}}));
   assert.deepEqual(result.analysis.skillGaps.map(g=>g.skill),["Docker"]);
 });
 
@@ -108,7 +110,7 @@ test("accepts relevant career switches and non-software roles with gaps", async 
   ];
   for (const [resumeText, jobDescription, gap] of cases) {
     const result = await validateInterviewInput({resumeText, jobDescription}, reply({
-      ...validFields,
+      ...validFields, compatibility: connection(resumeText, jobDescription),
       skillEvidence: { requirements: [requirement(gap, jobDescription)] },
     }));
     assert.equal(result.valid, true);
@@ -164,7 +166,7 @@ test("unrecoverable failures distinguish missing skills, bad JSON and schema err
 test("no hard skills in a valid posting is distinct from failed extraction", async () => {
   const result = await validateInterviewInput({
     resumeText: "Experienced receptionist", jobDescription: "Receptionist: communicate with visitors.",
-  }, reply({...validFields, skillEvidence: {requirements: []}}));
+  }, reply({...validFields, compatibility:connection("receptionist","Receptionist"), skillEvidence: {requirements: []}}));
   assert.equal(result.analysis.skillAnalysis, "unspecified");
   assert.deepEqual(result.analysis.skillGaps, []);
 });
@@ -194,4 +196,39 @@ test("Groq schema rejection recovers valid output locally", async () => {
   const result = await validateInterviewInput(input, run);
   assert.equal(calls, 1);
   assert.equal(result.valid, true);
+});
+
+test("unrelated occupations block generation despite high scores and valid documents", async () => {
+  for (const [resumeText, jobDescription] of [
+    ["Accountant. TallyPrime and statutory compliance.", "Corporate legal associate. Regulatory compliance and arbitration."],
+    ["Dental surgeon. Root canal treatment.", "Pilot. Commercial flight operations."],
+  ]) {
+    const compatibility = {resumeDomain:resumeText, jobDomain:jobDescription, relationship:"unrelated", reason:"Unrelated duties", evidence:[]};
+    const result = await validateInterviewInput({resumeText,jobDescription}, reply({...validFields, compatibility, matchScore:95}));
+    assert.equal(result.valid,false);
+    assert.ok(result.errors.jobDescription);
+  }
+});
+
+test("unfamiliar adjacent fields and career changes accept grounded evidence", async () => {
+  for (const [resumeText, jobDescription, relationship] of [
+    ["Nurse. Collected patient observations.", "Clinical research assistant. Monitor participants.", "adjacent"],
+    ["Accountant. Internship in contract drafting.", "Legal associate. Draft commercial contracts.", "career_switch"],
+  ]) {
+    const result = await validateInterviewInput({resumeText,jobDescription}, reply({...validFields,
+      compatibility:connection(resumeText,jobDescription,relationship), skillEvidence:{requirements:[]}}));
+    assert.equal(result.valid,true);
+  }
+});
+
+test("missing or fabricated evidence cannot approve even after retry", async () => {
+  for (const compatibility of [undefined, connection("Invented", "React"), connection("React", "Invented"), {...validFields.compatibility, evidence:[]}]) {
+    await assert.rejects(validateInterviewInput(input,reply({...validFields, compatibility})),{reason:"invalid_output"});
+  }
+});
+
+test("generic overlap alone cannot link different professions", async () => {
+  const data = {resumeText:"Accountant. Tax compliance.", jobDescription:"Legal associate. Corporate compliance."};
+  const compatibility = connection("compliance","compliance");
+  await assert.rejects(validateInterviewInput(data,reply({...validFields, compatibility})),{detail:"compatibility_evidence"});
 });

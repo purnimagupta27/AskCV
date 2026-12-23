@@ -1,3 +1,4 @@
+import { connection } from "./compatibility.mjs";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createGenerateInterviewController } from "../src/controllers/interview.controller.ts";
@@ -143,7 +144,7 @@ test("a bad JD quote and unsupported technology on both attempts still save a gr
     validate: input => validateInterviewInput(input, async () => {
       validations++;
       return JSON.stringify({
-        matchScore: 70, resume: {valid:true,reason:""}, jobDescription: {valid:true,reason:""},
+        compatibility: connection("React","React"), matchScore: 70, resume: {valid:true,reason:""}, jobDescription: {valid:true,reason:""},
         skillEvidence: {requirements:[{skill:"invented",jobQuote:"not in posting",priority:"required",target:"applied",example:"",evidence:[]}]},
       });
     }),

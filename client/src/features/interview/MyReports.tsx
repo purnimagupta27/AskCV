@@ -97,19 +97,42 @@ function ReportCards({ query, clear }: { query: string; clear: () => void }) {
 
   return <>
     {page && page.items.length > 0 && <div className={styles.grid}>
-      {page.items.map(item => <article key={item.id} className={styles.card}>
-        <div className={styles.row}>
-          <time dateTime={item.createdAt}>{dateFormat.format(new Date(item.createdAt))}</time>
-          <CardMenu item={item} disabled={busy || loading} rename={() => setRename(item)}
-            remove={() => void changeSaved(item, false)} />
-        </div>
-        <h2>{item.title}</h2>
-        <p>{item.targetRole}</p>
-        <div className={styles.row}>
-          <span className={styles.score}>{item.matchScore == null ? "No score" : item.matchScore + "/100 match"}</span>
-          <Link to={"/interview/reports/" + item.id}>Open Report <span aria-hidden="true">↗</span></Link>
-        </div>
-      </article>)}
+      {page.items.map(item => {
+        const showRole = item.targetRole.trim().toLowerCase() !== item.title.trim().toLowerCase();
+        return <article key={item.id} className={styles.card}>
+          <div className={styles.row}>
+            <time dateTime={item.createdAt}>{dateFormat.format(new Date(item.createdAt))}</time>
+            <CardMenu item={item} disabled={busy || loading} rename={() => setRename(item)}
+              remove={() => void changeSaved(item, false)} />
+          </div>
+          <div className={styles.body}>
+            <h2>{item.title}</h2>
+            {showRole && <p>{item.targetRole}</p>}
+          </div>
+          <div className={styles.scoreBlock}>
+            {item.matchScore == null ? (
+              <span className={styles.scoreLabel}>No score</span>
+            ) : <>
+              <div className={styles.scoreValue}>
+                <strong>{item.matchScore}</strong>
+                <span>/100 match</span>
+              </div>
+              <div className={styles.meter} role="progressbar" aria-label="Match score"
+                aria-valuenow={item.matchScore} aria-valuemin={0} aria-valuemax={100}>
+                <span style={{ width: `${Math.max(0, Math.min(100, item.matchScore))}%` }} />
+              </div>
+            </>}
+          </div>
+          <Link className={styles.openLink} to={"/interview/reports/" + item.id}>
+            <span>Open Report</span>
+            <span className={styles.arrow} aria-hidden="true">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
+                <path d="M5 12h14m-6-6 6 6-6 6" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+            </span>
+          </Link>
+        </article>;
+      })}
     </div>}
     {loading ? <p role="status" className={styles.center}>Loading reports…</p>
       : !page ? <button className={styles.more} onClick={reload}>Retry loading reports</button>

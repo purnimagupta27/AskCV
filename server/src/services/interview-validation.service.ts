@@ -5,19 +5,22 @@ import { compatibilityPrompt, interviewValidationPrompt } from "../prompts/inter
 import { skillEvidencePrompt } from "../prompts/skill-evidence.prompt.js";
 import { compareSkills, skillEvidenceSchema } from "./skill-gaps.js";
 import { cleanPosting } from "./professional-skills.js";
+import { compatibilityError, compatibilitySchema } from "./profession-match.js";
 
 const fieldSchema = z.object({ valid: z.boolean(), reason: z.string() });
 const matchScore = z.number().describe("Percentage from 0 to 100.");
 const assessmentSchema = z.object({
   resume: fieldSchema,
   jobDescription: fieldSchema,
+  compatibility: compatibilitySchema,
   skillEvidence: skillEvidenceSchema,
   matchScore,
 });
-const decisions = assessmentSchema.pick({ resume: true, jobDescription: true, matchScore: true });
+const decisions = assessmentSchema.pick({ resume: true, jobDescription: true, compatibility: true, matchScore: true });
 const readableField = fieldSchema.extend({ reason: z.string().nullish() });
 const readableAssessment = z.object({
   resume: readableField, jobDescription: readableField,
+  compatibility: z.unknown().optional(),
   skillEvidence: z.unknown().optional(), matchScore: z.unknown().optional(),
 });
 
@@ -51,6 +54,8 @@ export async function validateInterviewInput(
         "Paste a relevant company's job posting with responsibilities and requirements.";
     }
     if (Object.keys(errors).length) return { valid: false, errors };
+    const mismatch = compatibilityError(assessment.compatibility, data.resume, data.jobDescription);
+    if (mismatch) return { valid: false, errors: { jobDescription: mismatch } };
     compatible = assessment;
 
     // compareSkills validates every row and quote, including recovered provider output.
@@ -97,7 +102,7 @@ export async function validateInterviewInput(
     if (compatible) return assess(compatible, "local");
     // A small response avoids another long evidence list on truncation.
     return batch(readAssessment, "input_validation", compatibilityPrompt +
-      " Return both assessments and matchScore as JSON. Score resume fit from 0 to 100, prioritizing required skills. Use 0 for invalid inputs.",
+      " Return both assessments, compatibility and matchScore as JSON. Score resume fit from 0 to 100, prioritizing required skills. Use 0 for invalid inputs.",
       data, decisions, raw => assess(raw, "local"), 1);
   }
 }

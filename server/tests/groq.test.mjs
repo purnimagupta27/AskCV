@@ -1,3 +1,4 @@
+import { connection } from "./compatibility.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createGroqCompletion } from "../src/services/groq.ts";
@@ -9,6 +10,7 @@ const jobDescription = "Manage and maintain a task board.";
 const input = { resumeText: resume, jobDescription };
 const valid = { valid: true, reason: "" };
 const assessment = {
+  compatibility: connection("task board", "task board"),
   resume: valid, jobDescription: valid, skillEvidence: { requirements: [] }, matchScore: 80,
 
 };
@@ -118,12 +120,12 @@ test("an unreadable rejected assessment retries in JSON mode with local validati
 
 test("truncated assessment uses compact compatibility and score, then only verified gaps", async t => {
   const calls = captureRequests(t, reply(null, "length"),
-    reply({resume:valid, jobDescription:valid, matchScore:80}), reply(draft));
+    reply({resume:valid, jobDescription:valid, compatibility: assessment.compatibility, matchScore:80}), reply(draft));
   const report = await generate(createGroqCompletion(credentials));
   assert.equal(report.matchScore, 80);
   assert.equal(report.skillAnalysis, "unavailable");
   assert.equal(report.preparationPlan.length, 7);
-  assert.deepEqual(calls[1].body.response_format.json_schema.schema.required, ["resume","jobDescription","matchScore"]);
+  assert.deepEqual(calls[1].body.response_format.json_schema.schema.required, ["resume","jobDescription","compatibility","matchScore"]);
   assert.equal(calls.length, 3);
 });
 
@@ -137,7 +139,7 @@ test("a rejected assessment with no score requests a score without inventing one
 test("after schema rejection and an incomplete retry, check compatibility and mark local gaps partial", async t => {
   const preparationPlan = Array.from({length:7}, (_,i)=>({day:i+1, focus:i ? "Review" : "Docker", tasks:["Practice"]}));
   const calls = captureRequests(t, rejected(), reply({ resume: "true" }),
-    reply({ resume: valid, jobDescription: valid, matchScore:72 }), reply({...draft, preparationPlan}));
+    reply({ resume: valid, jobDescription: valid, compatibility: connection("React","React"), matchScore:72 }), reply({...draft, preparationPlan}));
   const run = createGroqCompletion(credentials);
   const resume = "Built a task board using React.";
   const jobDescription = "React and Docker required.";
@@ -148,7 +150,7 @@ test("after schema rejection and an incomplete retry, check compatibility and ma
   assert.deepEqual(report.skillGaps.map(g => g.skill), ["Docker"]);
   assert.equal(report.matchScore, 72);
   assert.deepEqual(report.preparationPlan, preparationPlan);
-  assert.deepEqual(calls[2].body.response_format.json_schema.schema.required, ["resume", "jobDescription", "matchScore"]);
+  assert.deepEqual(calls[2].body.response_format.json_schema.schema.required, ["resume", "jobDescription", "compatibility", "matchScore"]);
   assert.equal(calls.length, 4);
 });
 
@@ -213,7 +215,7 @@ test("truncated combined output splits questions, then a failed plan uses local 
   assert.equal(report.preparationPlan[0].focus, "Docker");
   assert.equal(report.preparationPlan.length, 7);
   assert.deepEqual(calls.map(c => c.body.response_format.json_schema.schema.required), [
-    ["resume","jobDescription","skillEvidence","matchScore"],
+    ["resume","jobDescription","compatibility","skillEvidence","matchScore"],
     ["technicalQuestions","behavioralQuestions","projects","preparationPlan"],
     ["technicalQuestions","projects"], ["behavioralQuestions"], ["preparationPlan"],
   ]);

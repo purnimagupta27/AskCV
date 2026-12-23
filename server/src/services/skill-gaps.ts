@@ -40,7 +40,7 @@ function containsQuote(source: string, text: string) {
 
 // Preserve offsets so saved quotes come from the original documents.
 const typography = (s: string) => s.replace(/\p{Pd}/gu, "-").replace(/[‘’]/g, "'").replace(/[“”]/g, '"');
-function sourceQuote(source: string, value: string, limit: number) {
+export function sourceQuote(source: string, value: string, limit: number) {
   const text = compact(value);
   if (!text || text.length > limit) return;
   const original = compact(source);
