@@ -6,6 +6,7 @@ import { InterviewReport } from "../models/interview.model.js";
 import type { AuthLocals } from "../types/auth.js";
 import { generationError } from "../services/completion.js";
 import { createGroqCompletion } from "../services/groq.js";
+import { enqueueReportGeneration } from "../services/report-queue.js";
 
 function reportFailure(res: Response<unknown, AuthLocals>, error: unknown, stage: string) {
     const failure = generationError(stage, error);
@@ -43,6 +44,7 @@ export function createGenerateInterviewController(services: {
     validate: typeof validateInterviewInput;
     generate: typeof generateInterviewReport;
     save: (document: Record<string, unknown>) => Promise<{ id: string }>;
+    enqueue?: <T>(task: () => Promise<T>) => Promise<T>;
 }) {
   return async (req: Request, res: Response<unknown, AuthLocals>) => {
     let input;
@@ -53,25 +55,28 @@ export function createGenerateInterviewController(services: {
         return rejectInput(res, error.errors);
     }
     const { resumeText, jobDescription } = input;
-    const run = createGroqCompletion();
-    let validation: Awaited<ReturnType<typeof services.validate>>;
+    let result: { invalid: InputErrors } | { report: Report };
     try {
-        validation = await services.validate({ resumeText, jobDescription }, run);
+        result = await (services.enqueue ?? (task => task()))(async () => {
+            const run = createGroqCompletion();
+            const validation = await services.validate({ resumeText, jobDescription }, run);
+            if (!validation.valid) return { invalid: validation.errors };
+            return {
+                report: await services.generate({ resume: resumeText, jobDescription }, validation.analysis, run),
+            };
+        });
     } catch (error) {
-        return reportFailure(res, error, "input_validation");
+        const stage = error && typeof error === "object" && "stage" in error &&
+          (error as { stage?: string }).stage === "input_validation"
+            ? "input_validation"
+            : "interview_report";
+        return reportFailure(res, error, stage);
     }
-
-    if (!validation.valid) {
-        rejectInput(res, validation.errors);
+    if ("invalid" in result) {
+        rejectInput(res, result.invalid);
         return;
     }
-
-    let report: Report;
-    try {
-        report = await services.generate({ resume: resumeText, jobDescription }, validation.analysis, run);
-    } catch (error) {
-        return reportFailure(res, error, "interview_report");
-    }
+    const report = result.report;
 
     const { preparationPlan, ...reportFields } = report;
     const savedReport = await services.save({
@@ -90,4 +95,6 @@ export const generateInterviewController = createGenerateInterviewController({
     validate: validateInterviewInput,
     generate: generateInterviewReport,
     save: (document) => InterviewReport.create(document),
+    enqueue: enqueueReportGeneration,
 });
+

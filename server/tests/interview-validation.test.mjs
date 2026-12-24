@@ -232,3 +232,23 @@ test("generic overlap alone cannot link different professions", async () => {
   const compatibility = connection("compliance","compliance");
   await assert.rejects(validateInterviewInput(data,reply({...validFields, compatibility})),{detail:"compatibility_evidence"});
 });
+
+test("repairs a blank compatibility reason while field validation reasons stay empty", async () => {
+  let calls = 0;
+  const result = await validateInterviewInput(input, async (_stage, prompt, _data, schema) => {
+    calls++;
+    if (calls === 1) {
+      assert.match(prompt, /resume\.reason and jobDescription\.reason/);
+      assert.match(prompt, /compatibility\.reason.*non-empty/);
+      assert.equal(schema.shape.compatibility.shape.reason.safeParse("").success, false);
+      return JSON.stringify({
+        ...validFields,
+        compatibility: { ...validFields.compatibility, reason: "" },
+      });
+    }
+    assert.match(prompt, /compatibility\.reason.*non-empty/);
+    return JSON.stringify(validFields);
+  });
+  assert.equal(calls, 2);
+  assert.equal(result.valid, true);
+});

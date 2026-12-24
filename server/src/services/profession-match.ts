@@ -6,7 +6,7 @@ export const compatibilitySchema = z.object({
   resumeDomain: z.string(),
   jobDomain: z.string(),
   relationship: z.enum(["direct", "adjacent", "career_switch", "unrelated"]),
-  reason: z.string(),
+  reason: z.string().min(1).describe("A non-empty explanation of the professional connection or mismatch, even when both documents are valid."),
   evidence: z.array(z.object({ resumeQuote: z.string(), jobQuote: z.string() })),
 });
 

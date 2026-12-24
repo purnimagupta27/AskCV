@@ -10,7 +10,7 @@ export function createGroqCompletion(env: NodeJS.ProcessEnv = process.env): Comp
 
   const models = {
     input_validation: env.GROQ_VALIDATION_MODEL?.trim() || "openai/gpt-oss-20b",
-    interview_report: env.GROQ_REPORT_MODEL?.trim() || env.GROQ_MODEL?.trim() || "openai/gpt-oss-120b",
+    interview_report: env.GROQ_REPORT_MODEL?.trim() || env.GROQ_MODEL?.trim() || "openai/gpt-oss-20b",
   };
   // The application owns all retries so the SDK cannot multiply attempts.
   const client = new Groq({ apiKey, timeout: 60_000, maxRetries: 0 });
