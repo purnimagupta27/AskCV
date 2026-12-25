@@ -7,11 +7,21 @@ import { useAppSelector } from "../../utils/auth-store";
 import { ProfileMenu } from "../auth/components/ProfileMenu";
 import "./interview.css";
 
-import { ReportStory } from "./ReportStory";
+import { ReportWorkspace } from "./ReportWorkspace";
 import { reportsApi, roleFromPosting, type Report } from "./reports";
 import { ReportDialog } from "./ReportDialog";
+import { useInterviewDraft } from "./useInterviewDraft";
 
 type InputError = { messages: string[]; field?: "job" | "resume"; retryable?: boolean };
+type AIProvider = "groq";
+type AIModel = { id: string; name: string; billing: "free-tier" | "paid-only"; billingNote: string };
+type AISettings = {
+  providers: Record<AIProvider, boolean>;
+  models: Record<AIProvider, AIModel[]>;
+  defaultSelection: { provider: AIProvider; model: string } | null;
+};
+const namesWithKeys = (settings: AISettings): AIProvider[] =>
+  (["groq"] as const).filter(provider => settings.providers[provider]);
 
 export function InterviewLayout() {
   const { user, status } = useAppSelector((state) => state.auth);
@@ -30,10 +40,10 @@ export function InterviewLayout() {
   if (!user) return <Navigate to="/" replace />;
   if (preparing || library) return (
     <div className={landing.page + " cv-prepare"}>
-      <header className={landing.bar}>
+      <header className={landing.bar + (library ? " cv-library-bar" : "")}>
         <div className={landing.identity}><Link to="/interview">AskCV.</Link></div>
         <nav aria-label="Main">
-          {library ? <Link to="/interview">New report</Link> : <Link to="/interview/reports">My Reports</Link>}
+          {!library && <Link to="/interview/reports">My Reports</Link>}
           <ProfileMenu key={user.id} user={user} />
         </nav>
       </header>
@@ -49,13 +59,39 @@ export function InterviewInput() {
   const { user } = useAppSelector((state) => state.auth);
   const picker = useRef<HTMLInputElement>(null);
   const editor = useRef<HTMLTextAreaElement>(null);
-  const [resume, setResume] = useState<File>();
-  const [job, setJob] = useState("");
+  const { resume, setResume, job, setJob } = useInterviewDraft(user?.id);
   const [busy, setBusy] = useState(false);
   const [slow, setSlow] = useState(false);
   const [error, setError] = useState<InputError>();
+  const [aiSettings, setAISettings] = useState<AISettings>();
+  const [aiSelection, setAISelection] = useState<{ provider: AIProvider; model: string }>();
+  const [aiSettingsError, setAISettingsError] = useState("");
+  const [settingsAttempt, setSettingsAttempt] = useState(0);
   const form = useRef<HTMLFormElement>(null);
   const upload = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    let active = true;
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => controller.abort(), 10000);
+    setAISettingsError("");
+    fetch(`${API_URL}/api/me/ai-settings`, { credentials: "include", cache: "no-store", signal: controller.signal })
+      .then(async response => {
+        const body = await response.json().catch(() => null);
+        if (!response.ok) throw new Error(body?.message || "Couldn't load your AI settings.");
+        return body as AISettings;
+      })
+      .then(data => {
+        if (!active) return;
+        setAISettings(data);
+        setAISelection(data.defaultSelection ?? undefined);
+      })
+      .catch(cause => { if (active) setAISettingsError(controller.signal.aborted
+        ? "Loading AI settings timed out. Check that the server is running and retry."
+        : cause instanceof Error ? cause.message : "Couldn't load your AI settings."); })
+      .finally(() => window.clearTimeout(timeout));
+    return () => { active = false; controller.abort(); window.clearTimeout(timeout); };
+  }, [user?.id, settingsAttempt]);
 
   function showFieldErrors(jobMessage: string, resumeMessage: string) {
     setError({
@@ -83,6 +119,10 @@ export function InterviewInput() {
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy) return;
+    if (aiSettingsError || !aiSettings) {
+      setError({ messages: [aiSettingsError || "Your AI settings are still loading. Please try again shortly."] });
+      return;
+    }
     if (!resume || !job.trim()) {
       showFieldErrors(
         job.trim() ? "" : "Paste the job requirements and responsibilities.",
@@ -90,9 +130,15 @@ export function InterviewInput() {
       );
       return;
     }
+    if (!aiSelection || !aiSettings?.providers[aiSelection.provider]) {
+      setError({ messages: ["Add a Groq API key in AI settings before generating a report."] });
+      return;
+    }
     const data = new FormData();
     data.set("resume", resume);
     data.set("jobDescription", job.trim());
+    data.set("provider", aiSelection.provider);
+    data.set("model", aiSelection.model);
     setError(undefined);
     setBusy(true);
     const timer = window.setTimeout(() => setSlow(true), 15000);
@@ -131,11 +177,49 @@ export function InterviewInput() {
 
   return (
     <main className="cv-input">
-      <title>Prepare for your interview | AskCV</title>
+      <title>Know what to prepare for | AskCV</title>
       <div className={landing.hero + " cv-intro"}>
-        <h1>Prepare for your next interview.</h1>
-        <p>Upload your resume and paste the job description for a personalized interview report.</p>
+        <h1>Know what to prepare for.</h1>
+        <p>Get interview questions based on your resume, identify missing skills, and build your preparation plan.</p>
       </div>
+      <section className="cv-ai-picker" aria-label="Choose the AI model for this report">
+        <div>
+          <p className="cv-ai-label">AI model for this report</p>
+          <p className="cv-ai-copy">Your saved default is selected. You can change it for this report.</p>
+        </div>
+        {aiSettingsError ? <p className="cv-ai-error" role="alert">{aiSettingsError} <button type="button" onClick={() => setSettingsAttempt(value => value + 1)}>Retry loading settings</button> <Link to="/me">Open AI settings</Link></p>
+          : !aiSettings ? <p className="cv-ai-copy" role="status">Loading your AI settings…</p>
+          : !namesWithKeys(aiSettings).length ? <p className="cv-ai-error">Add an API key before generating a report. <Link to="/me">Open AI settings</Link></p>
+          : aiSelection ? <div className="cv-ai-controls">
+            <label><span>Provider</span>
+              <select value={aiSelection.provider} disabled={busy}
+                onChange={event => {
+                  const provider = event.target.value as AIProvider;
+                  setAISelection({ provider, model: aiSettings.models[provider][0].id });
+                }}>
+                {namesWithKeys(aiSettings).map(provider => <option key={provider} value={provider}>Groq</option>)}
+              </select>
+            </label>
+            <label><span>Model</span>
+              <select value={aiSelection.model} disabled={busy}
+                onChange={event => setAISelection(current => current ? { ...current, model: event.target.value } : current)}>
+                {aiSettings.models[aiSelection.provider].map(model => <option key={model.id} value={model.id}>
+                  {model.name} · {model.billing === "paid-only" ? "paid" : "free tier available"}
+                </option>)}
+              </select>
+            </label>
+            {aiSettings.models[aiSelection.provider].find(model => model.id === aiSelection.model) && (() => {
+              const model = aiSettings.models[aiSelection.provider].find(item => item.id === aiSelection.model)!;
+              return <p className={model.billing === "paid-only" ? "cv-ai-paid" : "cv-ai-copy"}>
+                <strong>{model.billing === "paid-only" ? "Paid model." : "Free tier available."}</strong> {model.billingNote}
+                {model.billing === "paid-only" && <button type="button" onClick={() => {
+                  const free = aiSettings.models[aiSelection.provider].find(item => item.billing === "free-tier");
+                  if (free) setAISelection({ ...aiSelection, model: free.id });
+                }}>Switch to a free-tier model</button>}
+              </p>;
+            })()}
+          </div> : <p className="cv-ai-error">Choose and save your default model in <Link to="/me">AI settings</Link> before generating a report.</p>}
+      </section>
       <form ref={form} onSubmit={submit} aria-busy={busy}>
         <div className="cv-composer"
           onDragOver={event => {
@@ -164,7 +248,7 @@ export function InterviewInput() {
                 <button type="button" ref={upload} disabled={busy}
                   aria-label={resume ? "Replace resume " + resume.name : "Upload resume"}
                   aria-describedby={resume ? undefined : "file-hint"}
-                  title={resume ? "Replace resume" : "Choose a PDF or drop it here"}
+                  title={resume ? resume.name + " (click to replace)" : "Choose a PDF or drop it here"}
                   onClick={() => picker.current?.click()}>
                   <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor"
                     strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -272,7 +356,7 @@ function ReportView({ initial, fresh = false }: { initial: Report; fresh?: boole
   const bookmark = { saved: !!report.isSaved, open: () => setSaving(true) };
   return (
     <>
-      <ReportStory report={report} bookmark={bookmark}
+      <ReportWorkspace report={report} fresh={fresh} bookmark={bookmark}
         onClose={() => navigate(fresh ? "/interview" : "/interview/reports", { replace: true })} />
       {saving && <ReportDialog report={report} onCancel={() => setSaving(false)}
         onDone={info => {
