@@ -1,4 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
+import { Link, useNavigate } from "react-router";
+import { useTheme } from "../../lib/theme";
 import { gapNotice, type ReportContent } from "./report";
 import styles from "./ReportWorkspace.module.css";
 
@@ -75,11 +77,13 @@ export function ReportWorkspace({
   onExpand,
   bookmark,
 }: Props) {
+  const navigate = useNavigate();
   const [internalSection, setInternalSection] = useState<SectionId>(initialSection);
-  const [light, setLight] = useState(true);
+  const { isLight: light, toggleTheme } = useTheme();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const sectionHeadingRef = useRef<HTMLHeadingElement>(null);
+  const mainRef = useRef<HTMLElement>(null);
   const sidebarNavId = useId();
   const activeHeadingId = useId();
 
@@ -123,6 +127,8 @@ export function ReportWorkspace({
     if (!embedded) {
       const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
       window.scrollTo({ top: 0, behavior: reduced ? "auto" : "smooth" });
+    } else if (mainRef.current) {
+      mainRef.current.scrollTop = 0;
     }
     requestAnimationFrame(() => {
       sectionHeadingRef.current?.focus({ preventScroll: true });
@@ -145,7 +151,9 @@ export function ReportWorkspace({
       <header className={styles.topbar}>
         <div className={styles.topbarInner}>
           <div className={styles.topbarLeft}>
-            {onClose ? (
+            {!embedded && !sample ? (
+              <Link className={styles.brand} to="/interview">AskCV.</Link>
+            ) : onClose ? (
               <button
                 type="button"
                 className={styles.backButton}
@@ -165,6 +173,7 @@ export function ReportWorkspace({
               type="button"
               ref={menuButtonRef}
               className={styles.menuTrigger}
+              aria-label={`Open report sections (${currentNav.label})`}
               aria-expanded={drawerOpen}
               aria-controls={sidebarNavId}
               onClick={() => setDrawerOpen(true)}
@@ -172,7 +181,7 @@ export function ReportWorkspace({
               <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <path d="M4 6h16M4 12h16M4 18h16" />
               </svg>
-              <span>{currentNav.label}</span>
+              <span className={styles.menuTriggerLabel}>{currentNav.label}</span>
             </button>
           </div>
 
@@ -212,7 +221,7 @@ export function ReportWorkspace({
               className={styles.iconButton}
               aria-label={light ? "Use dark theme" : "Use light theme"}
               title={light ? "Use dark theme" : "Use light theme"}
-              onClick={() => setLight((value) => !value)}
+              onClick={toggleTheme}
             >
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 {light ? (
@@ -225,6 +234,23 @@ export function ReportWorkspace({
                 )}
               </svg>
             </button>
+
+            {!embedded && !sample && (
+              <button
+                type="button"
+                className={styles.closeButton}
+                aria-label="Close report"
+                title="Go back"
+                onClick={() => {
+                  if (window.history.length > 1) navigate(-1);
+                  else navigate("/interview", { replace: true });
+                }}
+              >
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" aria-hidden="true">
+                  <path d="m6 6 12 12M18 6 6 18" />
+                </svg>
+              </button>
+            )}
           </div>
         </div>
       </header>
@@ -295,7 +321,7 @@ export function ReportWorkspace({
           </nav>
         </aside>
 
-        <main className={styles.main}>
+        <main ref={mainRef} className={styles.main}>
           <div className={styles.reportHeader}>
             <p className={styles.eyebrow}>Interview preparation</p>
             {embedded ? (
