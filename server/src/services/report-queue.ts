@@ -24,5 +24,5 @@ export function createReportQueue(concurrency: number) {
   };
 }
 
-const configuredConcurrency = Number(process.env.REPORT_GENERATION_CONCURRENCY ?? "2");
+const configuredConcurrency = Number(process.env.REPORT_GENERATION_CONCURRENCY ?? "5");
 export const enqueueReportGeneration = createReportQueue(configuredConcurrency);
