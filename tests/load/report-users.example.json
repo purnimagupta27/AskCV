@@ -1,0 +1,7 @@
+[
+  {
+    "cookie": "REPLACE_WITH_TEST_ACCOUNT_COOKIE",
+    "resumePdf": "./fixtures/frontend-resume.pdf",
+    "jobDescription": "Frontend Developer. Build and maintain accessible React and TypeScript interfaces, integrate REST APIs, and write automated tests. Experience with React, TypeScript, and Git is required."
+  }
+]
