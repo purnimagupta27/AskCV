@@ -6,7 +6,7 @@
   font-display: swap;
 }
 .page {
-  background: #fff;
+  background: #f3f2ed;
   color: #111;
   padding: 0 max(5%, (100% - 1200px) / 2);
   font-family: "DM Sans", Arial, sans-serif;
@@ -64,7 +64,7 @@
   height: clamp(380px, 52svh, 470px);
   overflow-y: auto;
   scrollbar-width: thin;
-  scrollbar-color: #a6b6ac transparent;
+  scrollbar-color: #bbedce transparent;
   padding-right: 8px;
 }
 .story :focus-visible { outline: 2px solid #237c59; outline-offset: 3px; }
@@ -88,12 +88,13 @@
   gap: 16px;
 }
 .bar { padding: 30px 0; font-size: 14px; font-weight: 600; }
+header.bar { height: 76px; padding: 0; }
 .identity, .bar nav, .actions, .page .primary, .page .outline {
   display: flex;
   align-items: center;
   gap: 12px;
 }
-.identity a { font-size: 30px; letter-spacing: -.075em; font-weight: 700; }
+.identity a { font-size: 30px; letter-spacing: -.075em; font-weight: 700; line-height: 1; }
 .identity span {
   border-left: 1px solid #ccc;
   padding-left: 14px;
@@ -283,6 +284,7 @@
 }
 @media (max-width: 680px) {
   .bar { padding: 20px 0; font-size: 13px; gap: 8px; }
+  header.bar { height: 64px; padding: 0; }
   .identity a { font-size: 24px; }
   .bar nav { gap: 7px; }
   .bar .outline, .bar .primary { padding: 0 14px; min-height: 40px; }
@@ -432,9 +434,13 @@
   font-weight: 600;
 }
 .sampleShowcase {
-  display: flex;
-  flex-direction: column;
-  gap: 28px;
+  display: grid;
+  grid-template-columns: minmax(280px, 340px) minmax(0, 1fr);
+  gap: clamp(24px, 3vw, 36px);
+  align-items: stretch;
+}
+.sampleHeader {
+  min-width: 0;
 }
 .sampleHeader small {
   display: block;
@@ -444,32 +450,51 @@
   color: #555;
   margin-bottom: 12px;
 }
+.sampleHeader h2 {
+  font-size: clamp(28px, 3vw, 38px);
+  line-height: 1.1;
+  letter-spacing: -0.035em;
+}
+.sampleHeader .intro {
+  font-size: 15.5px;
+  margin-top: 14px;
+}
 .sampleInputs {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 16px;
-  margin-top: 24px;
+  grid-template-columns: 1fr;
+  gap: 12px;
+  margin-top: 22px;
 }
 .sampleInputs > div {
   background: #f7f7f4;
   border: 1px solid #e5e7e5;
   border-radius: 14px;
-  padding: 18px 20px;
+  padding: 16px 18px;
 }
 .sampleInputs b {
   display: block;
-  font-size: 13.5px;
+  font-size: 13px;
   font-weight: 650;
   color: #111;
   margin-bottom: 6px;
 }
 .sampleInputs p {
-  font-size: 14.5px;
+  font-size: 13.5px;
   line-height: 1.55;
   color: #555;
 }
 .sampleFrame {
+  min-width: 0;
+  min-height: 0;
+  position: relative;
   scroll-margin-top: 24px;
+}
+@media (min-width: 1041px) {
+  .sampleFrame > * {
+    position: absolute;
+    inset: 0;
+    height: 100%;
+  }
 }
 :global(html):has(.sampleModal[open]) {
   overflow: hidden;
@@ -491,6 +516,221 @@
 .sampleModal::backdrop {
   background: #faf9f6;
 }
+/* Why AskCV section */
+.why {
+  display: flex;
+  flex-direction: column;
+  gap: 32px;
+}
+.sectionEyebrow {
+  display: block;
+  margin-bottom: 12px;
+  text-transform: uppercase;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: #16593e;
+}
+.whyGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+.whyCard {
+  background: #ffffff;
+  border: 1px solid #e2e5e3;
+  border-radius: 16px;
+  padding: 24px 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.whyIcon {
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  background: #e3f7ee;
+  color: #16593e;
+}
+.whyCard h3 {
+  margin: 4px 0 0;
+  font-size: 18px;
+  font-weight: 650;
+  letter-spacing: -0.025em;
+  line-height: 1.25;
+}
+.whyCard p {
+  margin: 0;
+  font-size: 14.5px;
+  line-height: 1.55;
+  color: #555;
+}
+
+/* Bring your own API key band */
+.page .byok {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: clamp(24px, 4vw, 48px);
+  align-items: center;
+  padding: clamp(28px, 4vw, 44px);
+  border-radius: 20px;
+  border: 1px solid #65cba5;
+  background: #65cba5;
+  color: #111;
+}
+.byokCopy {
+  min-width: 0;
+}
+.byokBadge {
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 11px;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 72%);
+  border: 1px solid rgb(17 17 17 / 12%);
+  color: #111;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  margin-bottom: 16px;
+}
+.byokCopy h2 {
+  font-size: clamp(28px, 3vw, 40px);
+  line-height: 1.12;
+  letter-spacing: -0.035em;
+  margin: 0;
+  color: #111;
+  text-wrap: balance;
+}
+.byokCopy p {
+  margin: 14px 0 0;
+  font-size: 15.5px;
+  line-height: 1.6;
+  color: #173329;
+  max-width: 48ch;
+}
+.byokActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 24px;
+}
+.byokPrimary,
+.byokSecondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 20px;
+  border-radius: 999px;
+  font: 600 14px "DM Sans", Arial, sans-serif;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color 0.16s ease, border-color 0.16s ease, transform 0.12s ease;
+}
+.page .byokPrimary {
+  background: #111;
+  border: 1px solid #111;
+  color: #fff;
+}
+.page .byokPrimary:hover {
+  background: #2c2c2c;
+  border-color: #2c2c2c;
+}
+.page .byokSecondary {
+  background: #fff;
+  border: 1px solid #fff;
+  color: #111;
+}
+.page .byokSecondary:hover {
+  background: #f3f7f5;
+  border-color: #f3f7f5;
+}
+.byokSecondary:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+.byokList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.byokList li {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 16px 18px;
+  border-radius: 14px;
+  background: rgb(255 255 255 / 92%);
+  border: 1px solid rgb(17 17 17 / 8%);
+}
+.byokCheck {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  margin-top: 2px;
+  background: #e3f7ee;
+  color: #16593e;
+}
+.byokList strong {
+  display: block;
+  font-size: 14.5px;
+  font-weight: 650;
+  color: #111;
+}
+.byokList p {
+  margin: 3px 0 0;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: #555;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .whyCard[data-revealed], .byok[data-revealed] {
+    animation: enter .52s cubic-bezier(.2,.75,.25,1) backwards;
+  }
+}
+
+@media (max-width: 980px) {
+  .whyGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .page .byok {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 640px) {
+  .whyGrid {
+    grid-template-columns: 1fr;
+  }
+  .byokActions > * {
+    flex: 1 0 auto;
+  }
+}
+
+@media (max-width: 1040px) {
+  .sampleShowcase {
+    grid-template-columns: 1fr;
+  }
+  .sampleHeader {
+    position: static;
+  }
+  .sampleInputs {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
 @media (max-width: 720px) {
   .sampleInputs {
     grid-template-columns: 1fr;
@@ -498,4 +738,147 @@
 }
 @media (max-width: 510px) {
   .playback { gap: 8px; }
+}
+
+/* Global dark theme */
+:global(:root[data-theme="dark"]) .page {
+  background: #111211;
+  color: #f5f5f2;
+}
+:global(:root[data-theme="dark"]) .page .intro,
+:global(:root[data-theme="dark"]) .hero p,
+:global(:root[data-theme="dark"]) .sample p,
+:global(:root[data-theme="dark"]) .split p,
+:global(:root[data-theme="dark"]) .how p,
+:global(:root[data-theme="dark"]) .page footer nav span {
+  color: #a8afa9;
+}
+:global(:root[data-theme="dark"]) .sample strong,
+:global(:root[data-theme="dark"]) .practiceCard p,
+:global(:root[data-theme="dark"]) .cards a,
+:global(:root[data-theme="dark"]) .chapters button {
+  color: #111;
+}
+:global(:root[data-theme="dark"]) .chapters .black,
+:global(:root[data-theme="dark"]) .cards .black {
+  color: #fff;
+  background: #1e211e;
+}
+:global(:root[data-theme="dark"]) .page .primary {
+  background: #f2fa91;
+  border-color: #f2fa91;
+  color: #111;
+}
+:global(:root[data-theme="dark"]) .page .primary:hover {
+  background: #f8fdc2;
+}
+:global(:root[data-theme="dark"]) .page .outline,
+:global(:root[data-theme="dark"]) .bar .outline {
+  background: #181a18;
+  border-color: #363b36;
+  color: #f5f5f2;
+}
+:global(:root[data-theme="dark"]) .page .outline:hover,
+:global(:root[data-theme="dark"]) .bar .outline:hover {
+  background: #222622;
+}
+:global(:root[data-theme="dark"]) .faq details,
+:global(:root[data-theme="dark"]) .how li + li,
+:global(:root[data-theme="dark"]) .story .controls,
+:global(:root[data-theme="dark"]) .story .lesson,
+:global(:root[data-theme="dark"]) .gap {
+  border-color: #2d312d;
+}
+:global(:root[data-theme="dark"]) .story {
+  background: #181a18;
+  color: #f5f5f2;
+}
+:global(:root[data-theme="dark"]) .score {
+  background: #192d25;
+  color: #f5f5f2;
+}
+:global(:root[data-theme="dark"]) .score strong {
+  color: #92e0c2;
+}
+:global(:root[data-theme="dark"]) .page .closing {
+  background: #181a18;
+  border: 1px solid #2d312d;
+}
+:global(:root[data-theme="dark"]) .sampleHeader small {
+  color: #a8afa9;
+}
+:global(:root[data-theme="dark"]) .sampleInputs > div {
+  background: #181a18;
+  border-color: #2d312d;
+}
+:global(:root[data-theme="dark"]) .sampleInputs b {
+  color: #f5f5f2;
+}
+:global(:root[data-theme="dark"]) .sampleInputs p {
+  color: #a8afa9;
+}
+:global(:root[data-theme="dark"]) .sampleModal,
+:global(:root[data-theme="dark"]) .sampleModal::backdrop {
+  background: #111211;
+}
+:global(:root[data-theme="dark"]) .sectionEyebrow {
+  color: #92e0c2;
+}
+:global(:root[data-theme="dark"]) .whyCard {
+  background: #181a18;
+  border-color: #2d312d;
+}
+:global(:root[data-theme="dark"]) .whyIcon,
+:global(:root[data-theme="dark"]) .byokCheck {
+  background: #192d25;
+  color: #92e0c2;
+}
+:global(:root[data-theme="dark"]) .whyCard p,
+:global(:root[data-theme="dark"]) .byokList p {
+  color: #a8afa9;
+}
+:global(:root[data-theme="dark"]) .page .byok {
+  background: #65cba5;
+  border-color: #65cba5;
+  color: #111;
+}
+:global(:root[data-theme="dark"]) .byokBadge {
+  background: #444444;
+  border-color: rgb(17 17 17 / 14%);
+  color: #ffffff;
+}
+:global(:root[data-theme="dark"]) .byokCopy p {
+  color: #173329;
+}
+:global(:root[data-theme="dark"]) .page .byokPrimary {
+  background: #444444;
+  border-color: #444444;
+  color: #ffffff;
+}
+:global(:root[data-theme="dark"]) .page .byokPrimary:hover {
+  background: #555555;
+  border-color: #555555;
+}
+:global(:root[data-theme="dark"]) .page .byokSecondary {
+  background: #444444;
+  border-color: rgb(17 17 17 / 14%);
+  color: #ffffff;
+}
+:global(:root[data-theme="dark"]) .page .byokSecondary:hover {
+  background: #555555;
+  border-color: rgb(17 17 17 / 20%);
+}
+:global(:root[data-theme="dark"]) .byokList li {
+  background: #444444;
+  border-color: rgb(17 17 17 / 12%);
+}
+:global(:root[data-theme="dark"]) .byokList strong {
+  color: #ffffff;
+}
+:global(:root[data-theme="dark"]) .byokList p {
+  color: #e0e0e0;
+}
+:global(:root[data-theme="dark"]) .byokCheck {
+  background: #555555;
+  color: #92e0c2;
 }
