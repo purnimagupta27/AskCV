@@ -6,6 +6,11 @@ import { InterviewReport } from "../models/interview.model.js";
 import type { AuthLocals } from "../types/auth.js";
 import { generationError } from "../services/completion.js";
 import { createGroqCompletion } from "../services/groq.js";
+import { runWithUserAI } from "../services/ai-providers.js";
+import { getAIModel } from "../services/ai-models.js";
+import { UserAISettingsError } from "../services/user-ai-settings.js";
+import type { AIProvider } from "../services/ai-models.js";
+import type { Complete } from "../services/completion.js";
 
 function reportFailure(res: Response<unknown, AuthLocals>, error: unknown, stage: string) {
     const failure = generationError(stage, error);
@@ -19,7 +24,9 @@ function reportFailure(res: Response<unknown, AuthLocals>, error: unknown, stage
             : `The AI service exceeded its request size limit during ${step}. Please try again with a smaller resume or job posting.`,
         timeout: `The AI service timed out during ${step}. Please try again.`,
         connection: "Couldn't reach the AI service. Please try again.",
-        provider: `The AI service rejected the request during ${step}. Please try again later.`,
+        provider: status === 503
+            ? `Your selected AI service is temporarily unavailable during ${step}. Retry shortly or choose another Groq model.`
+            : `The AI service rejected the request during ${step}. Please try again later.`,
         invalid_output: failure.detail?.endsWith("_mismatch") && failure.detail !== "schema_mismatch"
             ? "We couldn't verify the AI's skill comparison against your documents. Please retry with the same inputs."
             : "We couldn't finish your report this time. Please retry with the same resume and job description.",
@@ -43,6 +50,8 @@ export function createGenerateInterviewController(services: {
     validate: typeof validateInterviewInput;
     generate: typeof generateInterviewReport;
     save: (document: Record<string, unknown>) => Promise<{ id: string }>;
+    enqueue?: <T>(task: () => Promise<T>) => Promise<T>;
+    runAI?: typeof runWithUserAI;
 }) {
   return async (req: Request, res: Response<unknown, AuthLocals>) => {
     let input;
@@ -53,25 +62,49 @@ export function createGenerateInterviewController(services: {
         return rejectInput(res, error.errors);
     }
     const { resumeText, jobDescription } = input;
-    const run = createGroqCompletion();
-    let validation: Awaited<ReturnType<typeof services.validate>>;
+    let result: { invalid: InputErrors } | { report: Report };
+    let selected: { provider: AIProvider; model: string } | undefined;
     try {
-        validation = await services.validate({ resumeText, jobDescription }, run);
+        const task = async (run: Complete) => {
+            const validation = await services.validate({ resumeText, jobDescription }, run);
+            if (!validation.valid) return { invalid: validation.errors };
+            return {
+                report: await services.generate({ resume: resumeText, jobDescription }, validation.analysis, run),
+            };
+        };
+        result = services.runAI
+            ? await services.runAI(res.locals.auth.user.id, req.body?.provider, req.body?.model, (run, selection) => {
+                selected = selection;
+                return task(run);
+            })
+            : await task(createGroqCompletion());
     } catch (error) {
-        return reportFailure(res, error, "input_validation");
+        if (error instanceof UserAISettingsError) {
+            res.status(error.status).json({ code: error.code, message: error.message });
+            return;
+        }
+        const failure = generationError("interview_report", error);
+        if (selected && getAIModel(selected.provider, selected.model)?.billing === "paid-only" &&
+            [400, 403].includes(failure.status ?? 0)) {
+            res.status(402).json({
+                code: "paid_model_unavailable",
+                message: "Your provider reports insufficient credits or a spending limit. Choose a free model manually, or check your provider balance and key limits.",
+                provider: selected.provider,
+                model: selected.model,
+            });
+            return;
+        }
+        const stage = error && typeof error === "object" && "stage" in error &&
+          (error as { stage?: string }).stage === "input_validation"
+            ? "input_validation"
+            : "interview_report";
+        return reportFailure(res, error, stage);
     }
-
-    if (!validation.valid) {
-        rejectInput(res, validation.errors);
+    if ("invalid" in result) {
+        rejectInput(res, result.invalid);
         return;
     }
-
-    let report: Report;
-    try {
-        report = await services.generate({ resume: resumeText, jobDescription }, validation.analysis, run);
-    } catch (error) {
-        return reportFailure(res, error, "interview_report");
-    }
+    const report = result.report;
 
     const { preparationPlan, ...reportFields } = report;
     const savedReport = await services.save({
@@ -90,4 +123,6 @@ export const generateInterviewController = createGenerateInterviewController({
     validate: validateInterviewInput,
     generate: generateInterviewReport,
     save: (document) => InterviewReport.create(document),
+    runAI: runWithUserAI,
 });
+
