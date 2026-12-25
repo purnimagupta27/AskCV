@@ -27,6 +27,12 @@ export async function readResumeInput(req: Request) {
     });
   }
 
+  if (jobDescription.split(/\s+/).length > 400) {
+    throw new InputError({
+      jobDescription: "This job description is over 400 words. Please shorten it to the responsibilities and requirements that matter for this role.",
+    });
+  }
+
   if (
     !resumeFile.size ||
     !resumeFile.originalname.toLowerCase().endsWith(".pdf") ||
@@ -58,3 +64,4 @@ export async function readResumeInput(req: Request) {
 
   return { pages, resumeText, jobDescription };
 }
+
