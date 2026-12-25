@@ -11,6 +11,17 @@
   padding: clamp(48px, 4.8vw, 60px) 0 76px;
   color: var(--rp-ink);
 }
+:global(:root[data-theme="dark"]) .workspace {
+  --rp-bg: #181a18;
+  --rp-summary: #1f221f;
+  --rp-hover: #222622;
+  --rp-ink: #f5f5f2;
+  --rp-muted: #a8afa9;
+  --rp-line: #2d312d;
+  --rp-accent: #65cba5;
+  --rp-skeleton: #232623;
+  --rp-skeleton-hi: #2d312d;
+}
 
 .srOnly {
   position: absolute;
@@ -869,4 +880,45 @@
   .dialog {
     padding: 22px;
   }
+}
+
+/* Global dark theme overrides */
+:global(:root[data-theme="dark"]) .newReportButton,
+:global(:root[data-theme="dark"]) .primaryAction {
+  background: #f2fa91;
+  border-color: #f2fa91;
+  color: #111 !important;
+}
+:global(:root[data-theme="dark"]) .newReportButton:hover,
+:global(:root[data-theme="dark"]) .primaryAction:hover {
+  background: #f8fdc2;
+}
+:global(:root[data-theme="dark"]) .menuPopover {
+  background: #181a18;
+  box-shadow: 0 12px 32px rgb(0 0 0 / 48%);
+}
+:global(:root[data-theme="dark"]) .dialog {
+  background: #181a18;
+  color: #f5f5f2;
+  border: 1px solid #2d312d;
+}
+:global(:root[data-theme="dark"]) .dialog input {
+  background: #121412;
+  color: #f5f5f2;
+  border-color: #363b36;
+}
+:global(:root[data-theme="dark"]) .dialog button:first-child {
+  background: #222622;
+  color: #f5f5f2;
+  border-color: #363b36;
+}
+:global(:root[data-theme="dark"]) .dialog button:last-child {
+  background: #f2fa91;
+  color: #111;
+  border-color: #f2fa91;
+}
+:global(:root[data-theme="dark"]) .toast {
+  background: #222622;
+  color: #f5f5f2;
+  border: 1px solid #363b36;
 }

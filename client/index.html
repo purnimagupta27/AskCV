@@ -7,6 +7,12 @@
     <meta name="theme-color" content="#242724" />
     <meta name="description" content="Sign in to AskCV. Turn your resume into more confident interview answers." />
     <title>Welcome to AskCV</title>
+    <script>
+      try {
+        document.documentElement.dataset.theme =
+          localStorage.getItem("askcv-theme") === "dark" ? "dark" : "light";
+      } catch {}
+    </script>
   </head>
   <body>
     <div id="root"></div>

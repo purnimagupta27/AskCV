@@ -42,3 +42,29 @@ html:has(.popup[open]) { overflow: hidden; }
   .popup[open] { animation: appear 150ms ease-out; }
   @keyframes appear { from { opacity: 0; transform: translateY(6px); } }
 }
+
+:global(:root[data-theme="dark"]) .popup {
+  background: #181a18;
+  color: #f5f5f2;
+  box-shadow: 0 20px 80px rgb(0 0 0 / 55%);
+}
+:global(:root[data-theme="dark"]) .content p,
+:global(:root[data-theme="dark"]) .content ul {
+  color: #b7bdb8;
+}
+:global(:root[data-theme="dark"]) .actions button {
+  background: #222622;
+  border-color: #363b36;
+  color: #f5f5f2;
+}
+:global(:root[data-theme="dark"]) .actions button:last-child {
+  background: #f2fa91;
+  border-color: #f2fa91;
+  color: #111;
+}
+:global(:root[data-theme="dark"]) .actions button:hover {
+  background: #2d312d;
+}
+:global(:root[data-theme="dark"]) .actions button:last-child:hover {
+  background: #f8fdc2;
+}

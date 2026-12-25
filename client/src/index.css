@@ -4,11 +4,16 @@
   --report-slide-duration: 6s;
   font-family: "DM Sans", sans-serif;
   color: #242525;
-  background: #faf9f6;
+  background: #f3f2ed;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  color: #f5f5f2;
+  background: #111211;
 }
 * {
   box-sizing: border-box;
