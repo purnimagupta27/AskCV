@@ -45,7 +45,7 @@ test("Groq handles both stages with strict JSON and only sends the JD for assess
   assert.equal(report.preparationPlan.length, 7);
   assert.match(report.preparationPlan[0].tasks[0], /How 0/);
   assert.match(report.preparationPlan[6].focus, /mock interview/i);
-  assert.deepEqual(calls.map(({ body }) => body.model), ["openai/gpt-oss-20b", "openai/gpt-oss-120b"]);
+  assert.deepEqual(calls.map(({ body }) => body.model), ["openai/gpt-oss-20b", "openai/gpt-oss-20b"]);
   assert.deepEqual(calls.map(({ body }) => body.response_format.json_schema.name),
     ["input_validation", "interview_report"]);
   assert.deepEqual(calls.map(({ body }) => JSON.parse(body.messages[1].content)),
@@ -229,3 +229,5 @@ test("truncated validation still rejects a genuine mismatch", async t => {
   assert.deepEqual(result, {valid:false,errors:{jobDescription:"Unrelated role"}});
   assert.equal(calls.length,2);
 });
+
+

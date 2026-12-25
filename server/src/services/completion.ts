@@ -1,9 +1,9 @@
-import Groq from "groq-sdk";
+import OpenAI from "openai";
 import { z } from "zod";
 
 // These codes may be logged or sent to the client. Never include model output.
 const corrections = {
-  compatibility_evidence: "Provide exact supporting excerpts from both documents or classify as unrelated if there is no professional link.",
+  compatibility_evidence: "Provide exact supporting excerpts from both documents and a non-empty compatibility.reason explaining the professional link. Classify as unrelated if there is no professional link.",
   invalid_json: "Return a complete JSON object without markdown.",
   schema_mismatch: "Supply all required fields with the exact types and enum values.",
   provider_schema_rejection: "Use the supplied JSON schema exactly.",
@@ -45,10 +45,12 @@ export class GenerationError extends Error {
 export function generationError(stage: string, error: unknown) {
   if (error instanceof GenerationError) return error;
   const upstream = error as {
-    status?: number; headers?: Headers; error?: { error?: { code?: string; message?: string } };
+    status?: number; headers?: Headers;
+    error?: { code?: string; message?: string; error?: { code?: string; message?: string } };
   } | null;
   const status = upstream?.status;
-  const code = upstream?.error?.error?.code;
+  const providerBody = upstream?.error?.error ?? upstream?.error;
+  const code = providerBody?.code;
   if (status === 408 || error instanceof Error && ["AbortError", "TimeoutError"].includes(error.name)) {
     return new GenerationError(stage, "timeout", status);
   }
@@ -57,7 +59,7 @@ export function generationError(stage: string, error: unknown) {
   }
   if (status === 429) {
     const header = Number(upstream?.headers?.get?.("retry-after"));
-    const message = upstream?.error?.error?.message ?? "";
+    const message = providerBody?.message ?? "";
     const tpm = /tokens per minute\b|\bTPM\b/i.test(message);
     // Groq can return a fractional delay in the body even when Retry-After is absent or rounded.
     const hint = /try again in\s+(\d+(?:\.\d+)?)s\b/i.exec(message);
@@ -68,8 +70,8 @@ export function generationError(stage: string, error: unknown) {
   if (status === 413 || (status === 400 && code === "context_length_exceeded")) {
     return new GenerationError(stage, "too_large", status, undefined, false, undefined, "input");
   }
-  if (error instanceof Groq.APIConnectionTimeoutError || status === 504) return new GenerationError(stage, "timeout", status);
-  if (error instanceof Groq.APIConnectionError) return new GenerationError(stage, "connection");
+  if (error instanceof OpenAI.APIConnectionTimeoutError || status === 504) return new GenerationError(stage, "timeout", status);
+  if (error instanceof OpenAI.APIConnectionError) return new GenerationError(stage, "connection");
   if (status && !(status === 400 && code === "json_validate_failed")) return new GenerationError(stage, "provider", status);
   const detail = error instanceof InvalidOutput ? error.detail
     : error instanceof SyntaxError ? "invalid_json"
@@ -89,7 +91,10 @@ export type Complete = (
 
 // Keep provider error payloads private. Callers must validate any recovered JSON.
 export function rejectedGeneration(error: unknown) {
-  const body = (error as { error?: { error?: { failed_generation?: unknown } } } | null)?.error?.error;
+  const envelope = (error as {
+    error?: { failed_generation?: unknown; error?: { failed_generation?: unknown } };
+  } | null)?.error;
+  const body = envelope?.error ?? envelope;
   const raw = body?.failed_generation;
   if (typeof raw === "string") return raw;
   if (raw && typeof raw === "object") return JSON.stringify(raw);
@@ -132,11 +137,10 @@ export function withRateLimitRecovery(
           continue;
         }
         if (failure.reason !== "rate_limit") throw error;
-        // Leave a small margin around Groq's reset boundary.
+        // Keep retries short so a report does not sit behind a long provider reset.
         const delay = (failure.retryAfter ?? 0) * 1000 + 500;
-        // A report can cross more than one token refill interval.
-        const budgetMs = failure.tokensPerMinute ? 90_000 : 42_000;
-        if (!failure.retryAfter || retries >= 3 || waitedMs + delay > budgetMs) {
+        const budgetMs = 5_000;
+        if (!failure.retryAfter || retries >= 1 || waitedMs + delay > budgetMs) {
           blocked = failure;
           throw failure;
         }
