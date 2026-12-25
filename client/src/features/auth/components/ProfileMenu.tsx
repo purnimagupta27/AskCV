@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
+import { Link } from "react-router";
 import type { RootState } from "../../../utils/auth-store";
 import { SignOutButton } from "./SignOutButton";
 import styles from "./ProfileMenu.module.css";
@@ -46,7 +47,18 @@ export function ProfileMenu({ user }: { user: Profile }) {
           {name && <strong>{name}</strong>}
           <span>{user.email}</span>
         </div>
-        <SignOutButton className={styles.signOut} />
+        <div className={styles.actions}>
+          <Link to="/me" className={styles.menuItem} onClick={() => setOpen(false)}>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <circle cx="12" cy="8" r="4" />
+              <path d="M5 20a7 7 0 0 1 14 0" />
+            </svg>
+            <span>Profile and AI settings</span>
+          </Link>
+        </div>
+        <div className={styles.footer}>
+          <SignOutButton className={styles.signOut} />
+        </div>
       </div>
     </div>
   );
